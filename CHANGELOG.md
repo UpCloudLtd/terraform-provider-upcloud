@@ -5,6 +5,8 @@ See updating [Changelog example here](https://keepachangelog.com/en/1.0.0/)
 
 ## [Unreleased]
 
+## [5.50.0] - 2026-12-01
+
 ### Added
 
 - `upcloud_kubernetes_kubeconfig`: new data source and ephemeral resource for getting the cluster level kubeconfig or, when `authentication` (name of an authentication issuer configuration) is defined, the OIDC kubeconfig of a Managed Kubernetes cluster.
@@ -1373,7 +1375,8 @@ Updated upcloud-go-api, added build/CI scripts, and repackaged 0.1.0 as 1.0.0.
 - resource_upcloud_firewall_rule removed and replaced by resource_upcloud_firewall_rules
 - resource_upcloud_zone removed and replaced by zone and zones datasources
 
-[Unreleased]: https://github.com/UpCloudLtd/terraform-provider-upcloud/compare/v5.49.1...HEAD
+[Unreleased]: https://github.com/UpCloudLtd/terraform-provider-upcloud/compare/v5.50.0...HEAD
+[5.50.0]: https://github.com/UpCloudLtd/terraform-provider-upcloud/compare/v5.49.1...v5.50.0
 [5.49.1]: https://github.com/UpCloudLtd/terraform-provider-upcloud/compare/v5.49.0...v5.49.1
 [5.49.0]: https://github.com/UpCloudLtd/terraform-provider-upcloud/compare/v5.48.0...v5.49.0
 [5.48.0]: https://github.com/UpCloudLtd/terraform-provider-upcloud/compare/v5.47.0...v5.48.0
