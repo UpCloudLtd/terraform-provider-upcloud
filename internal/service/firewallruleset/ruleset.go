@@ -360,8 +360,8 @@ func firewallRulesetSchemaV0() schema.Schema {
 
 // ruleToCreate converts a ruleBlockModel to the API create body. Position is intentionally
 // omitted; the API assigns positions sequentially based on the order of rules in the array.
-func ruleToCreate(r ruleBlockModel) v9.FirewallRulesetFirewallRuleCreate {
-	rule := v9.FirewallRulesetFirewallRuleCreate{
+func ruleToCreate(r ruleBlockModel) v9.FirewallRulesetRuleCreate {
+	rule := v9.FirewallRulesetRuleCreate{
 		Action:    v9.FirewallRulesetRuleAction(r.Action.ValueString()),
 		Direction: v9.FirewallRulesetRuleDirection(r.Direction.ValueString()),
 		Family:    v9.FirewallRulesetRuleFamily(r.Family.ValueString()),
@@ -427,10 +427,10 @@ func ruleFromAPI(api v9.FirewallRulesetRuleDetailResponse) ruleBlockModel {
 		DestinationPortEnd:   unsetInt64(api.DestinationPortEnd, 0),
 	}
 	// The API might return "all" or "" for a rule without a protocol.
-	if p := interfaceString(api.Protocol); p == "" || p == "all" {
+	if api.Protocol == nil || *api.Protocol == "" || *api.Protocol == "all" {
 		r.Protocol = types.StringNull()
 	} else {
-		r.Protocol = types.StringValue(p)
+		r.Protocol = types.StringValue(string(*api.Protocol))
 	}
 	return r
 }
@@ -439,7 +439,7 @@ func ruleFromAPI(api v9.FirewallRulesetRuleDetailResponse) ruleBlockModel {
 // The API ignores any position field in the request body and assigns positions 1, 2, 3...
 // based on the order of rules in the array.
 func putRules(ctx context.Context, client *v9.ClientWithResponses, rulesetUUID uuid.UUID, rules []ruleBlockModel) ([]ruleBlockModel, error) {
-	apiRules := make([]v9.FirewallRulesetFirewallRuleCreate, len(rules))
+	apiRules := make([]v9.FirewallRulesetRuleCreate, len(rules))
 	for i, r := range rules {
 		apiRules[i] = ruleToCreate(r)
 	}
@@ -538,9 +538,9 @@ func putPlannedRules(ctx context.Context, client *v9.ClientWithResponses, rulese
 	return rulesToList(ctx, rules)
 }
 
-func toAPILabels(ctx context.Context, labels types.Map) (*[]v9.FirewallRulesetCreateLabel, error) {
+func toAPILabels(ctx context.Context, labels types.Map) (*[]v9.FirewallRulesetLabelCreate, error) {
 	if labels.IsNull() || labels.IsUnknown() {
-		emptyLabels := []v9.FirewallRulesetCreateLabel{}
+		emptyLabels := []v9.FirewallRulesetLabelCreate{}
 		return &emptyLabels, nil
 	}
 
@@ -555,9 +555,9 @@ func toAPILabels(ctx context.Context, labels types.Map) (*[]v9.FirewallRulesetCr
 	}
 	sort.Strings(keys)
 
-	apiLabels := make([]v9.FirewallRulesetCreateLabel, 0, len(labelMap))
+	apiLabels := make([]v9.FirewallRulesetLabelCreate, 0, len(labelMap))
 	for _, k := range keys {
-		apiLabels = append(apiLabels, v9.FirewallRulesetCreateLabel{Key: k, Value: labelMap[k]})
+		apiLabels = append(apiLabels, v9.FirewallRulesetLabelCreate{Key: k, Value: labelMap[k]})
 	}
 	return &apiLabels, nil
 }

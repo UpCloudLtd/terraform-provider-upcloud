@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"regexp"
 
+	"github.com/oapi-codegen/nullable"
+
 	"github.com/UpCloudLtd/terraform-provider-upcloud/internal/utils"
 	v9 "github.com/UpCloudLtd/upcloud-go-api/v9/pkg/upcloud"
 	"github.com/google/uuid"
@@ -198,7 +200,7 @@ func labelsMapToV9Slice(m map[string]string) []v9.ObjectStorage2LabelCreate {
 	return utils.LabelsMapToSliceFn(m, func(k string, v string) v9.ObjectStorage2LabelCreate {
 		return v9.ObjectStorage2LabelCreate{
 			Key:   k,
-			Value: &v,
+			Value: nullable.NewNullableWithValue(v),
 		}
 	})
 }
@@ -552,9 +554,9 @@ func (r *managedObjectStorageResource) Update(ctx context.Context, req resource.
 		intermediateNetworks := retainedNetworks(stateNetworks, networks)
 		intermReq := v9.ModifyObjectStorageJSONRequestBody{
 			ConfiguredStatus: &configuredStatus,
-			Labels:           &labelsSlice,
+			Labels:           nullable.NewNullableWithValue(labelsSlice),
 			Name:             data.Name.ValueStringPointer(),
-			Networks:         &intermediateNetworks,
+			Networks:         nullable.NewNullableWithValue(intermediateNetworks),
 		}
 		intermResp, err := r.client.ModifyObjectStorageWithResponse(ctx, serviceUUID, intermReq)
 		if err != nil {
@@ -581,9 +583,9 @@ func (r *managedObjectStorageResource) Update(ctx context.Context, req resource.
 
 	apiReq := v9.ModifyObjectStorageJSONRequestBody{
 		ConfiguredStatus: &configuredStatus,
-		Labels:           &labelsSlice,
+		Labels:           nullable.NewNullableWithValue(labelsSlice),
 		Name:             data.Name.ValueStringPointer(),
-		Networks:         &networks,
+		Networks:         nullable.NewNullableWithValue(networks),
 	}
 
 	objstoResp, err := r.client.ModifyObjectStorageWithResponse(ctx, serviceUUID, apiReq)

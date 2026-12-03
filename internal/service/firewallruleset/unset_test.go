@@ -45,12 +45,13 @@ func TestRuleFromAPIMapsUnsetSentinelsToNull(t *testing.T) {
 func TestRuleFromAPIMapsProtocolDefaultToNull(t *testing.T) {
 	t.Parallel()
 
-	for _, p := range []interface{}{nil, "", "all"} {
+	empty, all, tcp := v9.FirewallRulesetRuleProtocol(""), v9.FirewallRulesetRuleProtocol("all"), v9.FirewallRulesetRuleProtocol("tcp")
+	for _, p := range []*v9.FirewallRulesetRuleProtocol{nil, &empty, &all} {
 		if got := ruleFromAPI(v9.FirewallRulesetRuleDetailResponse{Protocol: p}); !got.Protocol.IsNull() {
 			t.Errorf("protocol %v: got %v, want null", p, got.Protocol)
 		}
 	}
-	if got := ruleFromAPI(v9.FirewallRulesetRuleDetailResponse{Protocol: "tcp"}); got.Protocol != types.StringValue("tcp") {
+	if got := ruleFromAPI(v9.FirewallRulesetRuleDetailResponse{Protocol: &tcp}); got.Protocol != types.StringValue("tcp") {
 		t.Errorf("protocol tcp: got %v, want tcp", got.Protocol)
 	}
 }

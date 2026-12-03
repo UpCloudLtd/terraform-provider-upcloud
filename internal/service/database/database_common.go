@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"regexp"
 
+	"github.com/oapi-codegen/nullable"
+
 	"github.com/UpCloudLtd/terraform-provider-upcloud/internal/service/database/properties"
 	"github.com/UpCloudLtd/terraform-provider-upcloud/internal/utils"
 	"github.com/UpCloudLtd/upcloud-go-api/v8/upcloud"
@@ -369,7 +371,7 @@ func defineCommonAttributesAndBlocks(s *schema.Schema, dbType upcloud.ManagedDat
 	s.Blocks["properties"] = properties.GetBlock(dbType)
 }
 
-func networksV9FromPlan(ctx context.Context, data *databaseCommonModel) (*[]v9.DatabaseNetworkCreate, diag.Diagnostics) {
+func networksV9FromPlan(ctx context.Context, data *databaseCommonModel) (nullable.Nullable[[]v9.DatabaseNetworkCreate], diag.Diagnostics) {
 	var respDiagnostics diag.Diagnostics
 
 	var networks []databaseNetworkModel
@@ -398,5 +400,5 @@ func networksV9FromPlan(ctx context.Context, data *databaseCommonModel) (*[]v9.D
 		req = append(req, r)
 	}
 
-	return &req, respDiagnostics
+	return nullable.NewNullableWithValue(req), respDiagnostics
 }

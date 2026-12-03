@@ -204,10 +204,10 @@ func (r *manualCertificateBundleResource) Create(ctx context.Context, req resour
 	}
 
 	apiReq := v9.CreateLoadBalancerCertificateBundleJSONRequestBody{
-		Certificate:   utils.ValueStringOrNil(data.Certificate),
-		Intermediates: intermediates,
+		Certificate:   utils.ValueStringOrNullable(data.Certificate),
+		Intermediates: utils.NullableFromPtr(intermediates),
 		Name:          data.Name.ValueString(),
-		PrivateKey:    utils.ValueStringOrNil(data.PrivateKey),
+		PrivateKey:    utils.ValueStringOrNullable(data.PrivateKey),
 		Type:          v9.LoadBalancerCertificateBundleCreateTypeManual,
 		Labels:        &labels,
 	}
@@ -295,11 +295,11 @@ func buildModifyReq(ctx context.Context, data manualCertificateBundleModel) (v9.
 	labels := labelsMapToV9Slice(labelsMap)
 
 	modify := v9.LoadBalancerCertificateBundleManualModify{
-		Certificate:   utils.ValueStringOrNil(data.Certificate),
-		Intermediates: utils.ValueStringOrNil(data.Intermediates),
+		Certificate:   utils.ValueStringOrNullable(data.Certificate),
+		Intermediates: utils.ValueStringOrNullable(data.Intermediates),
 		Labels:        &labels,
 		Name:          utils.ValueStringOrNil(data.Name),
-		PrivateKey:    utils.ValueStringOrNil(data.PrivateKey),
+		PrivateKey:    utils.ValueStringOrNullable(data.PrivateKey),
 	}
 
 	b, err := json.Marshal(modify)
@@ -321,7 +321,7 @@ func buildModifyReq(ctx context.Context, data manualCertificateBundleModel) (v9.
 		return apiReq, diags
 	}
 
-	// Intermedites must be null in API request to clear the value, but struct uses *string with omitempty so we have to set the null value manually here.
+	// Intermediates must be null in API request to clear the value, so set the null value explicitly when the configured value is empty.
 	if i := utils.ValueStringOrNil(data.Intermediates); i != nil && *i == "" {
 		m["intermediates"] = nil
 	}
