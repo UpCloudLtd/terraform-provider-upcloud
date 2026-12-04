@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/oapi-codegen/nullable"
+
 	"github.com/UpCloudLtd/upcloud-go-api/v8/upcloud"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
@@ -195,6 +197,19 @@ func ValueStringOrNil(v types.String) *string {
 
 	s := v.ValueString()
 	return &s
+}
+
+// ValueStringOrNullable returns a nullable with the value of v, a known null if v is null, or an unspecified nullable if v is unknown.
+func ValueStringOrNullable(v types.String) nullable.Nullable[string] {
+	if v.IsUnknown() {
+		return nullable.Nullable[string]{}
+	}
+
+	if v.IsNull() {
+		return nullable.NewNullNullable[string]()
+	}
+
+	return nullable.NewNullableWithValue(v.ValueString())
 }
 
 func ValueOrEmpty[T any](p *T) T {

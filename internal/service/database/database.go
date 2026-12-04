@@ -499,7 +499,7 @@ func buildManagedDatabaseRequestFromPlan(ctx context.Context, data *databaseComm
 
 		propsBody, err := json.Marshal(props)
 		if err == nil {
-			var dbProps v9.DatabaseServiceCreateOpenAPI_Properties
+			var dbProps v9.DatabaseServiceCreateOpenapi_Properties
 			err = json.Unmarshal(propsBody, &dbProps)
 			req.Properties = &dbProps
 		}
@@ -525,7 +525,7 @@ func buildManagedDatabaseRequestFromPlan(ctx context.Context, data *databaseComm
 		req.PlanNodeCount = &nodeCount
 		storageGiB := int(componentPlan.PlanStorageGiB.ValueInt64())
 		req.PlanStorageGib = &storageGiB
-		backups := v9.DatabaseServiceCreateOpenAPIPlanBackups(componentPlan.PlanBackups.ValueString())
+		backups := v9.DatabaseServiceCreateOpenapiPlanBackups(componentPlan.PlanBackups.ValueString())
 		req.PlanBackups = &backups
 	} else {
 		plan := data.Plan.ValueString()
@@ -671,7 +671,7 @@ func buildManagedDatabaseModifyRequestFromPlan(ctx context.Context, state, plan,
 	if componentPlanConfigured && componentPlanChanged {
 		nodeCount := int(plannedComponentPlan.PlanNodeCount.ValueInt64())
 		storageGiB := int(plannedComponentPlan.PlanStorageGiB.ValueInt64())
-		backups := v9.DatabaseServiceModifyOpenAPIPlanBackups(plannedComponentPlan.PlanBackups.ValueString())
+		backups := v9.DatabaseServiceModifyOpenapiPlanBackups(plannedComponentPlan.PlanBackups.ValueString())
 		req.PlanCompute = plannedComponentPlan.PlanCompute.ValueStringPointer()
 		req.PlanNodeCount = &nodeCount
 		req.PlanStorageGib = &storageGiB
@@ -749,7 +749,7 @@ func buildManagedDatabaseModifyRequestFromPlan(ctx context.Context, state, plan,
 
 		propsBody, err := json.Marshal(props)
 		if err == nil {
-			var dbProps v9.DatabaseServiceModifyOpenAPI_Properties
+			var dbProps v9.DatabaseServiceModifyOpenapi_Properties
 			err = json.Unmarshal(propsBody, &dbProps)
 			req.Properties = &dbProps
 		}

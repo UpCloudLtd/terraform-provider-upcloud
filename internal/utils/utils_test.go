@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/UpCloudLtd/upcloud-go-api/v8/upcloud"
+	"github.com/hashicorp/terraform-plugin-framework/types"
 
 	"github.com/stretchr/testify/assert"
 )
@@ -278,4 +279,33 @@ func TestValueOrEmpty(t *testing.T) {
 	intVal := 42
 	intPtr = &intVal
 	assert.Equal(t, 42, ValueOrEmpty(intPtr))
+}
+
+func TestValueStringOrNullable(t *testing.T) {
+	strValue := types.StringValue("value")
+	strEmpty := types.StringValue("")
+	strNull := types.StringNull()
+	strUnknown := types.StringUnknown()
+
+	n := ValueStringOrNullable(strValue)
+	v, e := n.Get()
+	assert.NoError(t, e)
+	assert.Equal(t, "value", v)
+
+	n = ValueStringOrNullable(strEmpty)
+	v, e = n.Get()
+	assert.NoError(t, e)
+	assert.Equal(t, "", v)
+
+	n = ValueStringOrNullable(strNull)
+	_, e = n.Get()
+	assert.Error(t, e)
+	assert.True(t, n.IsNull(), "expected value to be null")
+	assert.True(t, n.IsSpecified(), "expected value to be specified")
+
+	n = ValueStringOrNullable(strUnknown)
+	_, e = n.Get()
+	assert.Error(t, e)
+	assert.False(t, n.IsNull(), "expected value not to be null")
+	assert.False(t, n.IsSpecified(), "expected value not to be specified")
 }

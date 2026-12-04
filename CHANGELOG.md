@@ -5,6 +5,10 @@ See updating [Changelog example here](https://keepachangelog.com/en/1.0.0/)
 
 ## [Unreleased]
 
+### Fixed
+
+- `upcloud_managed_database_\*`: use int64 for progress_updates integer fields.
+
 ## [5.50.0] - 2026-12-01
 
 ### Added

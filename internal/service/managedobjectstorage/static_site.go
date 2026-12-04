@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"net/http"
 
+	"github.com/oapi-codegen/nullable"
+
 	"github.com/UpCloudLtd/terraform-provider-upcloud/internal/utils"
 	v9 "github.com/UpCloudLtd/upcloud-go-api/v9/pkg/upcloud"
 	"github.com/google/uuid"
@@ -289,7 +291,7 @@ func (r *managedObjectStorageStaticSiteResource) Create(ctx context.Context, req
 		body.IndexDocument = data.IndexDocument.ValueStringPointer()
 	}
 	if !data.SpaMode.IsNull() && !data.SpaMode.IsUnknown() {
-		body.SpaMode = data.SpaMode.ValueBoolPointer()
+		body.SpaMode = nullable.NewNullableWithValue(data.SpaMode.ValueBool())
 	}
 	if !data.Enabled.IsNull() && !data.Enabled.IsUnknown() {
 		body.Enabled = data.Enabled.ValueBoolPointer()
@@ -429,7 +431,7 @@ func (r *managedObjectStorageStaticSiteResource) Update(ctx context.Context, req
 		body.IndexDocument = data.IndexDocument.ValueStringPointer()
 	}
 	if !data.SpaMode.IsNull() && !data.SpaMode.IsUnknown() {
-		body.SpaMode = data.SpaMode.ValueBoolPointer()
+		body.SpaMode = nullable.NewNullableWithValue(data.SpaMode.ValueBool())
 	}
 	if !data.Enabled.IsNull() && !data.Enabled.IsUnknown() {
 		body.Enabled = data.Enabled.ValueBoolPointer()

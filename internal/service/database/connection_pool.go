@@ -253,7 +253,7 @@ func (r *connectionPoolResource) Update(ctx context.Context, req resource.Update
 		Database: utils.ValueStringOrNil(data.Database),
 		PoolMode: (*v9.DatabaseConnectionPoolModifyPoolMode)(utils.ValueStringOrNil(data.Mode)),
 		PoolSize: utils.ValueInt32OrNil(data.Size),
-		Username: utils.ValueStringOrNil(data.Username),
+		Username: utils.ValueStringOrNullable(data.Username),
 	}
 
 	apiResp, err := r.client.ModifyDatabaseConnectionPoolWithResponse(ctx, svcUUID, name, apiReq)
