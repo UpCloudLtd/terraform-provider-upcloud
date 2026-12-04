@@ -199,17 +199,17 @@ func ValueStringOrNil(v types.String) *string {
 	return &s
 }
 
-// ValueStringOrNullable returns a nullable with the value of v, or an unspecified nullable if v is null or unknown.
+// ValueStringOrNullable returns a nullable with the value of v, a known null if v is null, or an unspecified nullable if v is unknown.
 func ValueStringOrNullable(v types.String) nullable.Nullable[string] {
-	return NullableFromPtr(ValueStringOrNil(v))
-}
-
-// NullableFromPtr returns an unspecified nullable for nil pointers and a nullable with the pointed value otherwise.
-func NullableFromPtr[T any](p *T) nullable.Nullable[T] {
-	if p == nil {
-		return nullable.Nullable[T]{}
+	if v.IsUnknown() {
+		return nullable.Nullable[string]{}
 	}
-	return nullable.NewNullableWithValue(*p)
+
+	if v.IsNull() {
+		return nullable.NewNullNullable[string]()
+	}
+
+	return nullable.NewNullableWithValue(v.ValueString())
 }
 
 func ValueOrEmpty[T any](p *T) T {

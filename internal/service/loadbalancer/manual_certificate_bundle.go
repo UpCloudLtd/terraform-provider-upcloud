@@ -2,7 +2,6 @@ package loadbalancer
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"net/http"
 
@@ -183,6 +182,21 @@ func setManualCertificateBundleValues(ctx context.Context, data *manualCertifica
 	return respDiagnostics
 }
 
+// emptyStringAsNull converts config value to value compatible with API:
+// - "" to null
+// - null and unknown to unknown
+func emptyStringAsNull(v types.String) types.String {
+	if v.IsNull() || v.IsUnknown() {
+		return types.StringUnknown()
+	}
+
+	if v.ValueString() == "" {
+		return types.StringNull()
+	}
+
+	return v
+}
+
 func (r *manualCertificateBundleResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	var data manualCertificateBundleModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &data)...)
@@ -197,15 +211,9 @@ func (r *manualCertificateBundleResource) Create(ctx context.Context, req resour
 	}
 	labels := labelsMapToV9Slice(labelsMap)
 
-	// Omit empty intermediates value.
-	var intermediates *string
-	if v := data.Intermediates.ValueString(); v != "" {
-		intermediates = &v
-	}
-
 	apiReq := v9.CreateLoadBalancerCertificateBundleJSONRequestBody{
 		Certificate:   utils.ValueStringOrNullable(data.Certificate),
-		Intermediates: utils.NullableFromPtr(intermediates),
+		Intermediates: utils.ValueStringOrNullable(emptyStringAsNull(data.Intermediates)),
 		Name:          data.Name.ValueString(),
 		PrivateKey:    utils.ValueStringOrNullable(data.PrivateKey),
 		Type:          v9.LoadBalancerCertificateBundleCreateTypeManual,
@@ -284,68 +292,6 @@ func (r *manualCertificateBundleResource) Read(ctx context.Context, req resource
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
 }
 
-func buildModifyReq(ctx context.Context, data manualCertificateBundleModel) (v9.ModifyLoadBalancerCertificateBundleJSONRequestBody, diag.Diagnostics) {
-	var apiReq v9.ModifyLoadBalancerCertificateBundleJSONRequestBody
-	var diags diag.Diagnostics
-
-	var labelsMap map[string]string
-	if !data.Labels.IsNull() && !data.Labels.IsUnknown() {
-		diags.Append(data.Labels.ElementsAs(ctx, &labelsMap, false)...)
-	}
-	labels := labelsMapToV9Slice(labelsMap)
-
-	modify := v9.LoadBalancerCertificateBundleManualModify{
-		Certificate:   utils.ValueStringOrNullable(data.Certificate),
-		Intermediates: utils.ValueStringOrNullable(data.Intermediates),
-		Labels:        &labels,
-		Name:          utils.ValueStringOrNil(data.Name),
-		PrivateKey:    utils.ValueStringOrNullable(data.PrivateKey),
-	}
-
-	b, err := json.Marshal(modify)
-	if err != nil {
-		diags.AddError(
-			"Unable to marshal loadbalancer manual certificate bundle modify request",
-			utils.ErrorDiagnosticDetail(err),
-		)
-		return apiReq, diags
-	}
-
-	var m map[string]interface{}
-	err = json.Unmarshal(b, &m)
-	if err != nil {
-		diags.AddError(
-			"Unable to unmarshal loadbalancer manual certificate bundle modify request",
-			utils.ErrorDiagnosticDetail(err),
-		)
-		return apiReq, diags
-	}
-
-	// Intermediates must be null in API request to clear the value, so set the null value explicitly when the configured value is empty.
-	if i := utils.ValueStringOrNil(data.Intermediates); i != nil && *i == "" {
-		m["intermediates"] = nil
-	}
-
-	b, err = json.Marshal(m)
-	if err != nil {
-		diags.AddError(
-			"Unable to marshal loadbalancer manual certificate bundle modify request",
-			utils.ErrorDiagnosticDetail(err),
-		)
-		return apiReq, diags
-	}
-
-	err = apiReq.UnmarshalJSON(b)
-	if err != nil {
-		diags.AddError(
-			"Unable to unmarshal loadbalancer manual certificate bundle modify request",
-			utils.ErrorDiagnosticDetail(err),
-		)
-	}
-
-	return apiReq, diags
-}
-
 func (r *manualCertificateBundleResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
 	var data manualCertificateBundleModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &data)...)
@@ -353,8 +299,29 @@ func (r *manualCertificateBundleResource) Update(ctx context.Context, req resour
 		return
 	}
 
-	apiReq, diags := buildModifyReq(ctx, data)
-	resp.Diagnostics.Append(diags...)
+	var labelsMap map[string]string
+	if !data.Labels.IsNull() && !data.Labels.IsUnknown() {
+		resp.Diagnostics.Append(data.Labels.ElementsAs(ctx, &labelsMap, false)...)
+	}
+	labels := labelsMapToV9Slice(labelsMap)
+
+	var apiReq v9.LoadBalancerCertificateBundleModify
+	err := apiReq.FromLoadBalancerCertificateBundleManualModify(
+		v9.LoadBalancerCertificateBundleManualModify{
+			Certificate:   utils.ValueStringOrNullable(data.Certificate),
+			Intermediates: utils.ValueStringOrNullable(emptyStringAsNull(data.Intermediates)),
+			Labels:        &labels,
+			Name:          utils.ValueStringOrNil(data.Name),
+			PrivateKey:    utils.ValueStringOrNullable(data.PrivateKey),
+		},
+	)
+	if err != nil {
+		resp.Diagnostics.AddError(
+			"Unable to create loadbalancer manual certificate bundle modify request",
+			utils.ErrorDiagnosticDetail(err),
+		)
+		return
+	}
 
 	serviceUUID, err := uuid.Parse(data.ID.ValueString())
 	if err != nil {
