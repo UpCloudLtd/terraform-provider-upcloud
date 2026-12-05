@@ -185,6 +185,7 @@ Optional Attributes:
 Blocks:
 
 - `migration` (Block List) Migrate data from existing server. (see [below for nested schema](#nestedblock--properties--migration))
+- `pg_cron` (Block List) pg_cron extension configuration values. System-wide settings for the pg_cron extension. (see [below for nested schema](#nestedblock--properties--pg_cron))
 - `pgaudit` (Block List) PGAudit settings. System-wide settings for the pgaudit extension. (see [below for nested schema](#nestedblock--properties--pgaudit))
 - `pgbouncer` (Block List) PGBouncer connection pooling settings. System-wide settings for pgbouncer. (see [below for nested schema](#nestedblock--properties--pgbouncer))
 - `pglookout` (Block List) PGLookout settings. System-wide settings for pglookout. (see [below for nested schema](#nestedblock--properties--pglookout))
@@ -204,6 +205,14 @@ Optional Attributes:
 - `port` (Number) Port number of the server where to migrate data from.
 - `ssl` (Boolean) The server where to migrate data from is secured with SSL.
 - `username` (String) User name for authentication with the server where to migrate data from.
+
+
+<a id="nestedblock--properties--pg_cron"></a>
+### Nested Schema for `properties.pg_cron`
+
+Optional Attributes:
+
+- `max_running_jobs` (Number) Maximum number of pg_cron jobs that can run concurrently. Only applied to services with the granite service architecture; legacy services accept the value but do not apply it. When omitted, PostgreSQL applies the pg_cron default for the active scheduler mode. Must not exceed max_worker_processes minus one. Changing this parameter causes a service restart.
 
 
 <a id="nestedblock--properties--pgaudit"></a>
