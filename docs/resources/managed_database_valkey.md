@@ -118,6 +118,7 @@ Optional Attributes:
 - `valkey_persistence` (String) Valkey persistence. Controls whether Valkey writes RDB dumps to disk. With `rdb`, RDB dumps are written for backups on the backup schedule and, if `frequent_snapshots` is enabled, every 10 minutes so the service can recover recent data after a restart. With `off`, no RDB dumps are written at all: backups and forking are unavailable, `frequent_snapshots` and `backup_hour`/`backup_minute` have no effect, and all data is lost if the service restarts or is powered off.
 - `valkey_pubsub_client_output_buffer_limit` (Number) Pub/sub client output buffer hard limit in MB. Set output buffer limit for pub / sub clients in MB. The value is the hard limit, the soft limit is 1/4 of the hard limit. When setting the limit, be mindful of the available memory in the selected service plan.
 - `valkey_ssl` (Boolean) Require SSL to access Valkey.
+- `valkey_ssl_ca` (String) Valkey TLS certificate authority. Select the certificate authority used by the Valkey TLS endpoint.
 - `valkey_timeout` (Number) Valkey idle connection timeout in seconds.
 - `valkey_version` (String) Valkey major version.
 
