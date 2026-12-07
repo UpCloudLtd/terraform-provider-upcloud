@@ -5,7 +5,7 @@ See updating [Changelog example here](https://keepachangelog.com/en/1.0.0/)
 
 ## [Unreleased]
 
-## [5.50.1] - 2026-12-04
+## [5.50.1] - 2026-12-07
 
 ### Fixed
 
