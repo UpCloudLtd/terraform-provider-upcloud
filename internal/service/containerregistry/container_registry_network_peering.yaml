@@ -1,0 +1,28 @@
+# Terraform mapping of upcloud_container_registry_network_peering: go generate ./internal/service/containerregistry
+# reads it with the v9 spec. derive: all maps every spec field. The keys below only
+# say what the spec cannot: the fields to leave out, the response names, the secrets,
+# the extra operations and the wait workflows.
+name: container_registry_network_peering
+description: >-
+  Peers a Managed Container Registry with an SDN private network, so the network
+  reaches the registry on a private address. The registry must already use dual
+  or private access mode.
+create: createContainerRegistryNetworkPeering
+read: getContainerRegistryNetworkPeering
+delete: deleteContainerRegistryNetworkPeering
+before_create: checkNetworkPeeringAccessMode
+after_delete: waitForNetworkPeeringDeleted
+retry_busy: true
+derive: all
+parent: {attribute: registry_id, key: uuid}
+exclude: [service_uuid]
+map:
+  network_uuid:
+    response_path: customer_network_uuid
+    preserve_uuid: true
+    description: UUID of the SDN private network to peer with.
+  gateway_network_uuid: {description: UUID of the SDN gateway network}
+  uuid: {description: UUID of the network peering}
+  network_cidr: {response_path: customer_network_cidr}
+  zone: {response_path: customer_network_zone}
+wait: {create: peeringActive}

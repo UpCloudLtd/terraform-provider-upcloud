@@ -19,6 +19,7 @@
     "zones.md": "Cloud"
   },
   "ephemeral-resources": {
+    "container_registry_credentials.md": "Container Registry",
     "kubernetes_cluster.md": "Kubernetes",
     "kubernetes_kubeconfig.md": "Kubernetes"
   },
@@ -67,6 +68,11 @@
     "kubernetes_cluster.md": "Kubernetes",
     "kubernetes_node_group.md": "Kubernetes",
     "kubernetes_cluster_authentication.md": "Kubernetes",
+    "container_registry.md": "Container Registry",
+    "container_registry_ip_allowlist_entry.md": "Container Registry",
+    "container_registry_network_peering.md": "Container Registry",
+    "container_registry_user.md": "Container Registry",
+    "container_registry_webhook.md": "Container Registry",
     "tag.md": "Cloud",
     "file_storage.md": "File Storage",
     "file_storage_share.md": "File Storage",

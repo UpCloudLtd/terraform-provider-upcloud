@@ -5,6 +5,11 @@ See updating [Changelog example here](https://keepachangelog.com/en/1.0.0/)
 
 ## [Unreleased]
 
+### Added
+
+- `upcloud_container_registry`, `upcloud_container_registry_user`, `upcloud_container_registry_webhook`, `upcloud_container_registry_ip_allowlist_entry` and `upcloud_container_registry_network_peering`: new resources for managing Managed Container Registries. The user password and the webhook secret are write-only and need Terraform 1.11 or later.
+- `upcloud_container_registry_credentials`: new ephemeral resource for reading the admin credentials of a Managed Container Registry.
+
 ## [5.50.1] - 2026-12-07
 
 ### Fixed

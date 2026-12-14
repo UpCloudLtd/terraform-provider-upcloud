@@ -1,0 +1,39 @@
+# Terraform mapping of upcloud_container_registry: go generate ./internal/service/containerregistry
+# reads it with the v9 spec. derive: all maps every spec field. The keys below only
+# say what the spec cannot: the fields to leave out, the response names, the secrets,
+# the extra operations and the wait workflows.
+name: container_registry
+description: Manages a Managed Container Registry. Its users, webhooks, IP allowlist and network peerings are separate resources.
+create: createContainerRegistry
+read: getContainerRegistry
+update: modifyContainerRegistry
+delete: deleteContainerRegistry
+retry_busy: true
+derive: all
+# networks: upcloud_container_registry_network_peering manages them.
+exclude: [networks, state_messages, loop_stats]
+map:
+  region: {response_path: region_name}
+  labels:
+    description: >-
+      User-defined key-value pairs to classify the registry. Set to null or an
+      empty map to clear all labels.
+  # The API leaves out a false flag.
+  properties.anonymous_pulls_allowed: {empty_if_absent: true}
+  # These change on update or with usage: keep them unknown in the plan.
+  updated_at: {no_state: true}
+  # Users may set started to start a registry the platform stopped.
+  # The API refuses stopped. The create body has no configured_status.
+  configured_status:
+    description: >-
+      Desired status of the registry. Set started to start a registry
+      that the platform stopped, for example when the account ran out
+      of credit. A registry cannot be stopped.
+    validators: [{name: one_of, values: [started]}]
+  operational_state: {no_state: true}
+  repo_limit: {no_state: true}
+  storage_used_bytes: {no_state: true}
+  total_repos: {no_state: true}
+set_by: {access_mode: modifyContainerRegistryAccessMode}
+# registryStarting waits through stopped: a start can read stopped at first.
+wait: {create: registryRunning, update: registryStarting, delete: registryGone}

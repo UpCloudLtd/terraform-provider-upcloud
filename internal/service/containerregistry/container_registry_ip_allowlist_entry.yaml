@@ -1,0 +1,14 @@
+# Terraform mapping of upcloud_container_registry_ip_allowlist_entry: go generate ./internal/service/containerregistry
+# reads it with the v9 spec. derive: all maps every spec field. The keys below only
+# say what the spec cannot: the fields to leave out, the response names, the secrets,
+# the extra operations and the wait workflows.
+name: container_registry_ip_allowlist_entry
+description: Allows an IP address range to reach a Managed Container Registry.
+create: createContainerRegistryIPAllowlistEntry
+read: listContainerRegistryIPAllowlist
+delete: deleteContainerRegistryIPAllowlistEntry
+retry_busy: true
+derive: all
+parent: {attribute: registry_id, key: uuid}
+# Like a user change: the registry reloads its config before it is running again.
+wait: {create: registryRunning}
