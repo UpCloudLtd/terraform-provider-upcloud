@@ -1,0 +1,167 @@
+# Container registry workflows: the waits that the generated resources in
+# internal/service/containerregistry run after a write. The wait key of each
+# resource file names them. The inputs are the path parameters of the read operation.
+---
+arazzo: 1.1.0
+info:
+  title: UpCloud container registry workflows
+  version: 0.1.0
+  description: >-
+    Waits for asynchronous container registry changes. The API answers a
+    write with 202 and changes the service in the background.
+sourceDescriptions:
+  # shortcut: relative to this file, the test supplies the pinned SDK spec.json.
+  # Use an absolute, versioned URL when the workflows are published.
+  - name: upcloud
+    url: spec.json
+    type: openapi
+workflows:
+  - workflowId: registryRunning
+    summary: Wait until a container registry is running.
+    description: >-
+      Polls every 5 s until operational_state is running. The states failed
+      and stopped end the wait with an error. The platform stops a registry,
+      for example when the account runs out of credit. The limit is 720
+      retries, about 1 hour.
+    inputs:
+      type: object
+      required: [uuid]
+      properties:
+        uuid:
+          type: string
+          format: uuid
+    steps:
+      - stepId: waitRunning
+        operationId: getContainerRegistry
+        x-errorSummary: Unable to read container registry state
+        x-notFoundSummary: Container registry not found
+        x-notFound: container registry {uuid} is gone
+        x-waitError: Error while waiting for container registry to be running
+        x-errorHint: >-
+          If operational_state is stopped, the platform stopped the registry.
+          Set configured_status = "started" on upcloud_container_registry to start it
+        parameters:
+          - {name: uuid, in: path, value: $inputs.uuid}
+        successCriteria:
+          - condition: $statusCode == 200
+          - condition: $response.body#/operational_state == 'running'
+        onFailure:
+          - name: failed
+            type: end
+            criteria:
+              - condition: $response.body#/operational_state == 'failed'
+          - name: stopped
+            type: end
+            criteria:
+              - condition: $response.body#/operational_state == 'stopped'
+          - name: pollAgain
+            type: retry
+            retryAfter: 5
+            retryLimit: 720
+            criteria:
+              - condition: $statusCode == 200
+  - workflowId: registryStarting
+    summary: Wait until a container registry is running after an update.
+    description: >-
+      Polls every 5 s until operational_state is running. Unlike
+      registryRunning, it waits through stopped: an update with
+      configured_status started can still read stopped at first. The API
+      gives no start deadline, so the limit stays 720 retries, about 1 hour.
+      The state failed ends the wait with an error.
+    inputs:
+      type: object
+      required: [uuid]
+      properties:
+        uuid:
+          type: string
+          format: uuid
+    steps:
+      - stepId: waitStarted
+        operationId: getContainerRegistry
+        x-errorSummary: Unable to read container registry state
+        x-notFoundSummary: Container registry not found
+        x-notFound: container registry {uuid} is gone
+        x-waitError: Error while waiting for container registry to be running
+        parameters:
+          - {name: uuid, in: path, value: $inputs.uuid}
+        successCriteria:
+          - condition: $statusCode == 200
+          - condition: $response.body#/operational_state == 'running'
+        onFailure:
+          - name: failed
+            type: end
+            criteria:
+              - condition: $response.body#/operational_state == 'failed'
+          - name: pollAgain
+            type: retry
+            retryAfter: 5
+            retryLimit: 720
+            criteria:
+              - condition: $statusCode == 200
+  - workflowId: registryGone
+    summary: Wait until a deleted container registry is gone.
+    description: >-
+      Polls every 5 s until the read gives 404. The limit is 720 retries,
+      about 1 hour.
+    inputs:
+      type: object
+      required: [uuid]
+      properties:
+        uuid:
+          type: string
+          format: uuid
+    steps:
+      - stepId: waitGone
+        operationId: getContainerRegistry
+        x-errorSummary: Unable to read container registry state
+        x-waitError: Error while waiting for container registry to be deleted
+        parameters:
+          - {name: uuid, in: path, value: $inputs.uuid}
+        successCriteria:
+          - condition: $statusCode == 404
+        onFailure:
+          - name: pollAgain
+            type: retry
+            retryAfter: 5
+            retryLimit: 720
+            criteria:
+              - condition: $statusCode == 200
+  - workflowId: peeringActive
+    summary: Wait until a container registry network peering is active.
+    description: >-
+      Polls every 5 s until status is active. The state failed ends the wait
+      with an error. The limit is 720 retries, about 1 hour.
+    inputs:
+      type: object
+      required: [uuid, peering_uuid]
+      properties:
+        uuid:
+          type: string
+          format: uuid
+        peering_uuid:
+          type: string
+          format: uuid
+    steps:
+      - stepId: waitActive
+        operationId: getContainerRegistryNetworkPeering
+        x-errorSummary: Unable to read network peering state
+        x-notFoundSummary: Network peering not found
+        x-notFound: network peering {peering_uuid} is gone
+        x-waitError: Error while waiting for network peering to be active
+        parameters:
+          - {name: uuid, in: path, value: $inputs.uuid}
+          - {name: peering_uuid, in: path, value: $inputs.peering_uuid}
+        successCriteria:
+          - condition: $statusCode == 200
+          - condition: $response.body#/status == 'active'
+        onFailure:
+          - name: failed
+            type: end
+            criteria:
+              - condition: $response.body#/status == 'failed'
+          - name: pollAgain
+            type: retry
+            retryAfter: 5
+            retryLimit: 720
+            criteria:
+              - condition: $statusCode == 200

@@ -55,6 +55,10 @@ testacc-server:
 	@echo "Running acceptance tests in ./upcloud/server only..."
 	TF_ACC=1 go test ./upcloud/server $(TESTARGS) -v -parallel=16 -count=1 -timeout=150m
 
+testacc-containerregistry:
+	@echo "Running acceptance tests in ./upcloud/containerregistry only..."
+	TF_ACC=1 go test ./upcloud/containerregistry $(TESTARGS) -v -parallel=4 -count=1 -timeout=150m
+
 testacc-network:
 	@echo "Running acceptance tests in ./upcloud/network only..."
 	TF_ACC=1 go test ./upcloud/network $(TESTARGS) -v -parallel=4 -count=1 -timeout=150m

@@ -1,0 +1,39 @@
+# Terraform mapping of upcloud_container_registry_user: go generate ./internal/service/containerregistry
+# reads it with the v9 spec. derive: all maps every spec field. The keys below only
+# say what the spec cannot: the fields to leave out, the response names, the secrets,
+# the extra operations and the wait workflows.
+name: container_registry_user
+description: Manages a user of a Managed Container Registry. The password is write-only and needs Terraform 1.11 or later.
+create: createContainerRegistryUser
+read: getContainerRegistryUser
+update: modifyContainerRegistryUser
+delete: deleteContainerRegistryUser
+retry_busy: true
+derive: all
+parent: {attribute: registry_id}
+exclude: [service_uuid, active]
+map:
+  # A password change moves updated_at, and a login moves last_login_at.
+  # So their state values are not safe plan values.
+  updated_at: {no_state: true}
+  last_login_at: {no_state: true}
+  password:
+    write_only: true
+    required: true
+    description: >-
+      Password for authentication, 8 to 72 bytes: the registry stores a bcrypt hash.
+      Terraform sends it and never stores it. Pass it from an ephemeral variable or
+      resource: Terraform stores a variable that is only sensitive in the plan. To
+      change it, set the new value and increase password_wo_version.
+set_by: {password: changeContainerRegistryUserPassword}
+# A user change sets the registry back to pending until the registry reloads it.
+# No delete wait: the registry may be gone, and a busy registry gets the busy retry.
+wait: {create: registryRunning, update: registryRunning}
+attributes:
+  - name: password_wo_version
+    provider_only: true
+    type: Int64
+    optional: true
+    description: >-
+      Change it to send password_wo to the registry again, also after an import.
+      Any new number works.

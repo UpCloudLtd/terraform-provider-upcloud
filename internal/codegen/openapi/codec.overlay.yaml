@@ -1,0 +1,33 @@
+# Codec overlay: selects tfconv codecs for SDK schemas and properties.
+# Same format as the v9 overlay. Each action that moves upstream can be
+# deleted here once the x-codec extension ships in the v9 spec.
+#
+# codegen.codecByShape picks yes/no and on/off string enums by shape. Add an
+# x-codec here only for an ambiguous shape, such as an integer or string union.
+overlay: 1.0.0
+info:
+  title: Terraform binding codec extensions
+  version: 0.0.1
+actions:
+  # storage.size is an inline union on create and an integer on read.
+  - target: "$.components.schemas.createStorageRequest.properties.storage.properties.size"
+    update:
+      x-codec: unionint
+  # server.core_number is an integer on create and a string on read.
+  - target: "$.components.schemas.serverDetails.properties.core_number"
+    update:
+      x-read-codec: intstring
+  # server.memory_amount is an integer on create and a string on read.
+  - target: "$.components.schemas.serverDetails.properties.memory_amount"
+    update:
+      x-read-codec: intstring
+  # Upstream fix: the API sends server.license as a number, but the spec says string.
+  # v9 then fails to parse every server response. The runtime fix is
+  # licenseFixDoer in internal/client/license.go. Remove both after the SDK fix.
+  # gap: license-number
+  - target: "$.components.schemas.serverDetails.properties.license"
+    update:
+      type: number
+  - target: "$.components.schemas.serverInGetServerList.properties.license"
+    update:
+      type: number

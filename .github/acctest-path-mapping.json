@@ -18,6 +18,7 @@
   ],
   "groups": {
     "cloud": ["internal/service/cloud/", "upcloud/cloud/"],
+    "containerregistry": ["cmd/tfgen/", "internal/codegen/", "internal/safefile/", "internal/service/containerregistry/", "upcloud/containerregistry/", "internal/crud/", "internal/retry/", "internal/tfconv/", "internal/workflows/"],
     "database": ["internal/service/database/", "upcloud/database/"],
     "filestorage": ["internal/service/filestorage/", "upcloud/filestorage/"],
     "firewall": ["internal/service/firewall/", "internal/service/firewallruleset/", "upcloud/firewall/"],

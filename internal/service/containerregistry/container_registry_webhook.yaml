@@ -1,0 +1,34 @@
+# Terraform mapping of upcloud_container_registry_webhook: go generate ./internal/service/containerregistry
+# reads it with the v9 spec. derive: all maps every spec field. The keys below only
+# say what the spec cannot: the fields to leave out, the response names, the secrets,
+# the extra operations and the wait workflows.
+name: container_registry_webhook
+description: Manages a webhook of a Managed Container Registry. The secret is write-only and needs Terraform 1.11 or later.
+create: createContainerRegistryWebhook
+read: listContainerRegistryWebhooks
+update: modifyContainerRegistryWebhook
+delete: deleteContainerRegistryWebhook
+retry_busy: true
+derive: all
+parent: {attribute: registry_id}
+# Like a user change: the registry reloads its config before it is running again.
+wait: {create: registryRunning, update: registryRunning}
+attributes:
+  - name: secret_wo_version
+    provider_only: true
+    type: Int64
+    optional: true
+    plan_modifiers: [replace]
+    description: Change it to replace the webhook with the current secret_wo. Any new number works.
+map:
+  secret:
+    write_only: true
+    required: true
+    validators: [{name: length, min: 1, max: 512}]
+    description: >-
+      Shared secret the receiver authenticates deliveries with. It is sent as
+      `Authorization: Bearer <secret>` on every delivery. It is not a signing key.
+      Terraform sends it on create and never stores it. Pass it from an ephemeral
+      variable or resource, as password_wo. To change it, set the new value and
+      increase secret_wo_version: that replaces the webhook.
+  updated_at: {no_state: true}
