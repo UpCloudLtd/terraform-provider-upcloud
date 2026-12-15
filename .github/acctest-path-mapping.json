@@ -18,6 +18,7 @@
   ],
   "groups": {
     "cloud": ["internal/service/cloud/", "upcloud/cloud/"],
+    "containerregistry": ["internal/service/containerregistry/", "upcloud/containerregistry/"],
     "database": ["internal/service/database/", "upcloud/database/"],
     "filestorage": ["internal/service/filestorage/", "upcloud/filestorage/"],
     "firewall": ["internal/service/firewall/", "internal/service/firewallruleset/", "upcloud/firewall/"],
