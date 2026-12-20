@@ -5,6 +5,10 @@ See updating [Changelog example here](https://keepachangelog.com/en/1.0.0/)
 
 ## [Unreleased]
 
+### Added
+
+- `upcloud_loadbalancer_authority_certificate_bundle`: new resource for managing load balancer authority (CA) certificate bundles.
+
 ## [5.50.1] - 2026-12-07
 
 ### Fixed

@@ -205,6 +205,7 @@ func (p *upcloudProvider) Resources(_ context.Context) []func() resource.Resourc
 		loadbalancer.NewBackendTLSConfigResource,
 		loadbalancer.NewBackendDynamicMemberResource,
 		loadbalancer.NewBackendStaticMemberResource,
+		loadbalancer.NewAuthorityCertificateBundleResource,
 		loadbalancer.NewDynamicCertificateBundleResource,
 		loadbalancer.NewBackendResource,
 		loadbalancer.NewFrontendResource,

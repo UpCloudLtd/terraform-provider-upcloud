@@ -1,0 +1,46 @@
+variable "basename" {
+  type    = string
+  default = "tf-acc-test-lb-authority-cert"
+}
+
+locals {
+  certificate = base64encode(<<-EOT
+-----BEGIN CERTIFICATE-----
+MIIFazCCA1OgAwIBAgIUG4u+4CfiGCzPH98t08AxyVA4C5gwDQYJKoZIhvcNAQEL
+BQAwRTELMAkGA1UEBhMCQVUxEzARBgNVBAgMClNvbWUtU3RhdGUxITAfBgNVBAoM
+GEludGVybmV0IFdpZGdpdHMgUHR5IEx0ZDAeFw0yMjAzMTcxMzE1MDhaFw0yMzAz
+MTcxMzE1MDhaMEUxCzAJBgNVBAYTAkFVMRMwEQYDVQQIDApTb21lLVN0YXRlMSEw
+HwYDVQQKDBhJbnRlcm5ldCBXaWRnaXRzIFB0eSBMdGQwggIiMA0GCSqGSIb3DQEB
+AQUAA4ICDwAwggIKAoICAQDvZxn/+zTyW4ERvKkwWomUpi8o2tJz1dver+DJrK3g
+CNlUoYzR29CWs7jK81XMsvmqL5MzTwP7Hsmd1q69FI+WcPE1aab9909IAk/GGiK2
+zTleN3EQQpXn7tnyPtZaT8Y13yFHpC5RgQzTE8CR9Zi2OLEyxGQ36pA6190nxVg2
+SLlafNGTZtJvN1/7r9mJhElbrUE+joeXLwNojH/nXk5W/XwzZboIHsSFVYjK2zlg
+oqC6+Apo9xF9oY7nlAhQ0KKWvQVbwjGPmVN17ETodHsKJZBoXxDsZUTGCDDJCimz
+W64a79lWIxiyOQ4/7Tn2FhPY0omH5UbWCPq2MnXebkOjgcvUY4NIwzpYV0W2GGGG
+wwni9fllYAM9OD3bvPX5OaAWNJT6r6EassjWlv0TeGxE+BZZ+g3xPqHTGz2wHzC5
+5anLDjM+4vsBVkfkV3SY7W83m74VQ+Qa3WaNXzinL0keFxupLXY8bKhEzXzSLKz+
+Br8PGeGRgaSDd1kpFPg+ujN8qvgo0RDI8IqLS7zbXFoQrp1x/dWm9S8DVEXVoUA1
+WQnVuWECoBS4Zf41d04pfdCttnN9zHosgwXbJ8m0TfvfkuhViuVAN/p+Mp9WnQ+H
+11HEnWpSfOh7ZPjTzjuAsevVfV4g4a3kczMv1rpNPzUUPwtAqx9239wwIR9Y15cl
+OQIDAQABo1MwUTAdBgNVHQ4EFgQUXIqlbj5uMUFT/jqM2kWvYZtDNkcwHwYDVR0j
+BBgwFoAUXIqlbj5uMUFT/jqM2kWvYZtDNkcwDwYDVR0TAQH/BAUwAwEB/zANBgkq
+hkiG9w0BAQsFAAOCAgEACM+xbb9okUGOqkQZkgtxwyQtzotXTW6yHbgfxhBwwuv+
+sImOT29L9XUYnS9q8+BKAHuFkrSEIpGFUUhCUfSkle6fnGG5oNOZmCtK37thfQU9
+v4Bo8qBZHjDHwk9VTtaZmAk0KbxfhugyWVCVlmDZroSCOiWGkTVhsXaKDkbw4El0
+2scygbACtVxnE5Z9fSAw1OPYrYaG2InGL4/0uRez8iyuPOe5Cb/Dd49uxqsGQd3R
+C7J4/oZpvoEzQRmjLboQsC90SfjhSiphGBSbaJBddl00k5VsUrqKXZSM8qQqUfV/
+nlBmb2NnUlkde8KHs0PjhBho+/7fj+L7mFa2l5jfuiltuqvh2ZyZtRcwgbvbeiLO
+fPIiLCgSns0j+Y2EkKWkEJzErPVnl97ZBKYrPZbdX0V9ogoL/jxEy79lo9Js29v6
+RF66goJU02EJe502i7Xrs31YCKnHgvz50L6akBiadR6kkMuWvBuwYz0IZKTLqxjd
+08GeRBUyalPVhtfJo3MutnaIe/ZVU7KAIwKVgom3KODcTiZYPWtV+1g/E/7p5hhv
+BDG1jrIQsVkdn25fa5sd5OPkP/l0Quv5zmzPI7KS+KfeY/v4qA90m4i6vFNFTmm0
+HSWWBYNTxnR1b96PITrts8MyjoXLX6Bu1VFNJPr2Jg02LVVoq6RIbe1Uo619ojA=
+-----END CERTIFICATE-----
+EOT
+  )
+}
+
+resource "upcloud_loadbalancer_authority_certificate_bundle" "this" {
+  name        = "${var.basename}-cert"
+  certificate = local.certificate
+}

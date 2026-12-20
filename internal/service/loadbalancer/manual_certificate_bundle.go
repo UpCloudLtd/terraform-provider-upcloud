@@ -2,22 +2,14 @@ package loadbalancer
 
 import (
 	"context"
-	"fmt"
-	"net/http"
 
 	"github.com/UpCloudLtd/terraform-provider-upcloud/internal/utils"
-	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
 
 	v9 "github.com/UpCloudLtd/upcloud-go-api/v9/pkg/upcloud"
-	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
-	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
-	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
@@ -29,20 +21,15 @@ var (
 )
 
 func NewManualCertificateBundleResource() resource.Resource {
-	return &manualCertificateBundleResource{}
+	return &manualCertificateBundleResource{certificateBundleBase{kind: "manual"}}
 }
 
 type manualCertificateBundleResource struct {
-	client *v9.ClientWithResponses
+	certificateBundleBase
 }
 
 func (r *manualCertificateBundleResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = req.ProviderTypeName + "_loadbalancer_manual_certificate_bundle"
-}
-
-// Configure adds the provider configured client to the resource.
-func (r *manualCertificateBundleResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
-	r.client, resp.Diagnostics = utils.GetV9ClientFromProviderData(req.ProviderData)
 }
 
 type manualCertificateBundleModel struct {
@@ -70,52 +57,26 @@ func manualCertificateBundleSchemaV1() schema.Schema {
 }
 
 func manualCertificateBundleSchemaV0() schema.Schema {
+	attributes := certificateBundleCommonAttributes("manual")
+	attributes["certificate"] = schema.StringAttribute{
+		MarkdownDescription: "Certificate as base64 encoded string. Must be in PEM format.",
+		Required:            true,
+	}
+	attributes["intermediates"] = schema.StringAttribute{
+		MarkdownDescription: "Intermediate certificates as base64 encoded string. Must be in PEM format.",
+		Optional:            true,
+		Computed:            true,
+	}
+	attributes["private_key"] = schema.StringAttribute{
+		MarkdownDescription: "Private key as base64 encoded string. Must be in PEM format.",
+		Required:            true,
+		Sensitive:           true,
+	}
+
 	return schema.Schema{
 		MarkdownDescription: "This resource represents manual certificate bundle",
-		Attributes: map[string]schema.Attribute{
-			"certificate": schema.StringAttribute{
-				MarkdownDescription: "Certificate as base64 encoded string. Must be in PEM format.",
-				Required:            true,
-			},
-			"id": schema.StringAttribute{
-				MarkdownDescription: "The UUID of the certificate bundle.",
-				Computed:            true,
-				PlanModifiers: []planmodifier.String{
-					stringplanmodifier.UseStateForUnknown(),
-				},
-			},
-			"intermediates": schema.StringAttribute{
-				MarkdownDescription: "Intermediate certificates as base64 encoded string. Must be in PEM format.",
-				Optional:            true,
-				Computed:            true,
-			},
-			"labels": utils.LabelsAttribute("manual certificate bundle"),
-			"name": schema.StringAttribute{
-				MarkdownDescription: "The name of the certificate bundle. Must be unique within customer account.",
-				Required:            true,
-				Validators: []validator.String{
-					stringvalidator.RegexMatches(validNameRegexp, validNameMessage),
-				},
-			},
-			"not_after": schema.StringAttribute{
-				MarkdownDescription: "The time after which a certificate is no longer valid.",
-				Computed:            true,
-			},
-			"not_before": schema.StringAttribute{
-				MarkdownDescription: "The time on which a certificate becomes valid.",
-				Computed:            true,
-			},
-			"operational_state": schema.StringAttribute{
-				MarkdownDescription: "The service operational state indicates the service's current operational, effective state. Managed by the system.",
-				Computed:            true,
-			},
-			"private_key": schema.StringAttribute{
-				MarkdownDescription: "Private key as base64 encoded string. Must be in PEM format.",
-				Required:            true,
-				Sensitive:           true,
-			},
-		},
-		Version: 0,
+		Attributes:          attributes,
+		Version:             0,
 	}
 }
 
@@ -139,47 +100,14 @@ func (r *manualCertificateBundleResource) UpgradeState(_ context.Context) map[in
 	}
 }
 
-func setManualCertificateBundleValues(ctx context.Context, data *manualCertificateBundleModel, bundle *v9.CreateLoadBalancerCertificateBundle201) diag.Diagnostics {
-	var respDiagnostics diag.Diagnostics
+func setManualCertificateBundleValues(ctx context.Context, data *manualCertificateBundleModel, bundle *v9.LoadBalancerCertificateBundle, verify bool) diag.Diagnostics {
+	var diags diag.Diagnostics
 
-	respDiagnostics.Append(setCertificateBundleCommonValues(ctx, &data.certificateBundleCommonModel, bundle)...)
+	diags.Append(setCertificateBundleCommonValues(ctx, &data.certificateBundleCommonModel, bundle)...)
+	diags.Append(setCertificateValue("certificate", &data.Certificate, bundle.Certificate, verify)...)
+	diags.Append(setCertificateValue("intermediates", &data.Intermediates, bundle.Intermediates, verify)...)
 
-	isImport := data.Certificate.IsNull()
-
-	apiCertificate, diags := normalizeCertificate(parseCertificate(bundle.Certificate))
-	respDiagnostics.Append(diags...)
-	if isImport {
-		data.Certificate = types.StringValue(apiCertificate)
-	} else {
-		configCertificate, configDiags := normalizeCertificate(data.Certificate.ValueString())
-		respDiagnostics.Append(configDiags...)
-
-		if configCertificate != apiCertificate {
-			respDiagnostics.AddError(
-				"Configured certificate does not match the certificate in the API response",
-				fmt.Sprintf("Configured:   %s\nAPI response: %s", configCertificate, apiCertificate),
-			)
-		}
-	}
-
-	apiIntermediates, diags := normalizeCertificate(parseCertificate(bundle.Intermediates))
-	respDiagnostics.Append(diags...)
-
-	if isImport {
-		data.Intermediates = types.StringValue(apiIntermediates)
-	} else {
-		configIntermediates, configDiags := normalizeCertificate(data.Intermediates.ValueString())
-		respDiagnostics.Append(configDiags...)
-
-		if configIntermediates != apiIntermediates {
-			respDiagnostics.AddError(
-				"Configured intermediates does not match the intermediates in the API response",
-				fmt.Sprintf("Configured:   %s\nAPI response: %s", configIntermediates, apiIntermediates),
-			)
-		}
-	}
-
-	return respDiagnostics
+	return diags
 }
 
 // emptyStringAsNull converts config value to value compatible with API:
@@ -200,16 +128,12 @@ func emptyStringAsNull(v types.String) types.String {
 func (r *manualCertificateBundleResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	var data manualCertificateBundleModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &data)...)
-
 	if resp.Diagnostics.HasError() {
 		return
 	}
 
-	var labelsMap map[string]string
-	if !data.Labels.IsNull() && !data.Labels.IsUnknown() {
-		resp.Diagnostics.Append(data.Labels.ElementsAs(ctx, &labelsMap, false)...)
-	}
-	labels := labelsMapToV9Slice(labelsMap)
+	labels, diags := certificateBundleLabels(ctx, data.Labels)
+	resp.Diagnostics.Append(diags...)
 
 	apiReq := v9.CreateLoadBalancerCertificateBundleJSONRequestBody{
 		Certificate:   utils.ValueStringOrNullable(data.Certificate),
@@ -220,76 +144,20 @@ func (r *manualCertificateBundleResource) Create(ctx context.Context, req resour
 		Labels:        &labels,
 	}
 
-	apiResp, err := r.client.CreateLoadBalancerCertificateBundleWithResponse(ctx, apiReq)
-	if err != nil {
-		resp.Diagnostics.AddError(
-			"Unable to create loadbalancer manual certificate bundle",
-			utils.ErrorDiagnosticDetail(err),
-		)
-
-		return
-	}
-	if apiResp.StatusCode() != http.StatusCreated || apiResp.JSON201 == nil {
-		resp.Diagnostics.AddError(
-			"Unable to create loadbalancer manual certificate bundle",
-			fmt.Sprintf("Unexpected API status code %d: %s", apiResp.StatusCode(), string(apiResp.Body)),
-		)
-		return
-	}
-
-	data.ID = types.StringValue(apiResp.JSON201.Uuid.String())
-
-	resp.Diagnostics.Append(setManualCertificateBundleValues(ctx, &data, apiResp.JSON201)...)
-	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
-}
-
-func (r *manualCertificateBundleResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
-	var data manualCertificateBundleModel
-	resp.Diagnostics.Append(req.State.Get(ctx, &data)...)
-
+	bundle, diags := r.create(ctx, apiReq)
+	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 
-	if data.ID.ValueString() == "" {
-		resp.State.RemoveResource(ctx)
+	data.ID = types.StringValue(bundle.Uuid.String())
 
-		return
-	}
-
-	serviceUUID, err := uuid.Parse(data.ID.ValueString())
-	if err != nil {
-		resp.Diagnostics.AddError(
-			"Unable to parse service UUID",
-			utils.ErrorDiagnosticDetail(err),
-		)
-		return
-	}
-
-	apiResp, err := r.client.GetLoadBalancerCertificateBundleWithResponse(ctx, serviceUUID)
-	if err != nil {
-		resp.Diagnostics.AddError(
-			"Unable to read loadbalancer manual certificate bundle details",
-			utils.ErrorDiagnosticDetail(err),
-		)
-		return
-	}
-
-	if apiResp.StatusCode() == http.StatusNotFound {
-		resp.State.RemoveResource(ctx)
-		return
-	}
-
-	if apiResp.StatusCode() != http.StatusOK || apiResp.JSON200 == nil {
-		resp.Diagnostics.AddError(
-			"Unable to read loadbalancer manual certificate bundle details",
-			fmt.Sprintf("Unexpected API status code %d: %s", apiResp.StatusCode(), string(apiResp.Body)),
-		)
-		return
-	}
-
-	resp.Diagnostics.Append(setManualCertificateBundleValues(ctx, &data, apiResp.JSON200)...)
+	resp.Diagnostics.Append(setManualCertificateBundleValues(ctx, &data, bundle, true)...)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
+}
+
+func (r *manualCertificateBundleResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	readCertificateBundle(ctx, &r.certificateBundleBase, req, resp, func(m *manualCertificateBundleModel) types.String { return m.ID }, setManualCertificateBundleValues)
 }
 
 func (r *manualCertificateBundleResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
@@ -299,11 +167,8 @@ func (r *manualCertificateBundleResource) Update(ctx context.Context, req resour
 		return
 	}
 
-	var labelsMap map[string]string
-	if !data.Labels.IsNull() && !data.Labels.IsUnknown() {
-		resp.Diagnostics.Append(data.Labels.ElementsAs(ctx, &labelsMap, false)...)
-	}
-	labels := labelsMapToV9Slice(labelsMap)
+	labels, diags := certificateBundleLabels(ctx, data.Labels)
+	resp.Diagnostics.Append(diags...)
 
 	var apiReq v9.LoadBalancerCertificateBundleModify
 	err := apiReq.FromLoadBalancerCertificateBundleManualModify(
@@ -323,67 +188,12 @@ func (r *manualCertificateBundleResource) Update(ctx context.Context, req resour
 		return
 	}
 
-	serviceUUID, err := uuid.Parse(data.ID.ValueString())
-	if err != nil {
-		resp.Diagnostics.AddError(
-			"Unable to parse service UUID",
-			utils.ErrorDiagnosticDetail(err),
-		)
+	bundle, diags := r.modify(ctx, data.ID, apiReq)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
 		return
 	}
 
-	apiResp, err := r.client.ModifyLoadBalancerCertificateBundleWithResponse(ctx, serviceUUID, apiReq)
-	if err != nil {
-		resp.Diagnostics.AddError(
-			"Unable to modify loadbalancer manual certificate bundle",
-			utils.ErrorDiagnosticDetail(err),
-		)
-		return
-	}
-
-	if apiResp.StatusCode() != http.StatusOK || apiResp.JSON200 == nil {
-		resp.Diagnostics.AddError(
-			"Unable to modify loadbalancer manual certificate bundle",
-			fmt.Sprintf("Unexpected API status code %d: %s", apiResp.StatusCode(), string(apiResp.Body)),
-		)
-		return
-	}
-
-	resp.Diagnostics.Append(setManualCertificateBundleValues(ctx, &data, apiResp.JSON200)...)
+	resp.Diagnostics.Append(setManualCertificateBundleValues(ctx, &data, bundle, true)...)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
-}
-
-func (r *manualCertificateBundleResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
-	var data manualCertificateBundleModel
-	resp.Diagnostics.Append(req.State.Get(ctx, &data)...)
-
-	serviceUUID, err := uuid.Parse(data.ID.ValueString())
-	if err != nil {
-		resp.Diagnostics.AddError(
-			"Unable to parse service UUID",
-			utils.ErrorDiagnosticDetail(err),
-		)
-		return
-	}
-
-	apiResp, err := r.client.DeleteLoadBalancerCertificateBundleWithResponse(ctx, serviceUUID)
-	if err != nil {
-		resp.Diagnostics.AddError(
-			"Unable to delete loadbalancer manual certificate bundle",
-			utils.ErrorDiagnosticDetail(err),
-		)
-		return
-	}
-
-	if apiResp.StatusCode() != http.StatusNoContent && apiResp.StatusCode() != http.StatusAccepted && apiResp.StatusCode() != http.StatusNotFound {
-		resp.Diagnostics.AddError(
-			"Unable to delete loadbalancer manual certificate bundle",
-			fmt.Sprintf("Unexpected API status code %d: %s", apiResp.StatusCode(), string(apiResp.Body)),
-		)
-		return
-	}
-}
-
-func (r *manualCertificateBundleResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
 }
