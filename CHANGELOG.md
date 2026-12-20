@@ -5,6 +5,12 @@ See updating [Changelog example here](https://keepachangelog.com/en/1.0.0/)
 
 ## [Unreleased]
 
+### Added
+
+- `upcloud_managed_database_integration_endpoint`: new resource for managing integration endpoints (`logs`, `prometheus` and `rsyslog`) of managed databases.
+- `upcloud_managed_database_integration`: new resource for managing integrations between a managed database and an integration endpoint, for example, for exposing database metrics to Prometheus.
+- `upcloud_managed_database_components`: new data source for reading the components of a managed database service.
+
 ## [5.50.1] - 2026-12-07
 
 ### Fixed

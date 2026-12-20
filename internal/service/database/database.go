@@ -127,21 +127,7 @@ func setDatabaseValues(ctx context.Context, data *databaseCommonModel, db *v9.Da
 		data.Labels = types.MapValueMust(types.StringType, map[string]attr.Value{})
 	}
 
-	var components []databaseComponentModel
-	if db.Components != nil {
-		for _, c := range *db.Components {
-			component := databaseComponentModel{
-				Component: types.StringPointerValue(c.Component),
-				Host:      types.StringPointerValue(c.Host),
-				Route:     types.StringPointerValue(c.Route),
-				Usage:     types.StringPointerValue(c.Usage),
-			}
-			if c.Port != nil {
-				component.Port = types.Int64Value(int64(*c.Port))
-			}
-			components = append(components, component)
-		}
-	}
+	components := databaseComponentModels(db.Components)
 	data.Components, diags = types.ListValueFrom(ctx, data.Components.ElementType(ctx), components)
 	respDiagnostics.Append(diags...)
 
@@ -1266,4 +1252,25 @@ func waitServiceNameToPropagate(ctx context.Context, name string) (err error) {
 		time.Sleep(10 * time.Second)
 	}
 	return errors.New("max retries reached while waiting for service name to propagate")
+}
+
+func databaseComponentModels(apiComponents *[]v9.DatabaseServiceComponentResponse) []databaseComponentModel {
+	var components []databaseComponentModel
+	if apiComponents == nil {
+		return components
+	}
+
+	for _, c := range *apiComponents {
+		component := databaseComponentModel{
+			Component: types.StringPointerValue(c.Component),
+			Host:      types.StringPointerValue(c.Host),
+			Route:     types.StringPointerValue(c.Route),
+			Usage:     types.StringPointerValue(c.Usage),
+		}
+		if c.Port != nil {
+			component.Port = types.Int64Value(int64(*c.Port))
+		}
+		components = append(components, component)
+	}
+	return components
 }
