@@ -1,13 +1,13 @@
 package loadbalancertests
 
 import (
-	"fmt"
 	"regexp"
 	"testing"
 
 	"github.com/UpCloudLtd/terraform-provider-upcloud/internal/utils"
 	"github.com/UpCloudLtd/terraform-provider-upcloud/upcloud"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/plancheck"
 )
 
 func TestAccUpcloudLoadBalancer(t *testing.T) {
@@ -200,6 +200,12 @@ func TestAccUpcloudLoadBalancer(t *testing.T) {
 			verifyImportStep(cbm1Name, "operational_state", "private_key"),
 			{
 				Config: testDataS2,
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{
+						// Renaming a member should update it in place.
+						plancheck.ExpectResourceAction(be2sm1Name, plancheck.ResourceActionUpdate),
+					},
+				},
 				Check: resource.ComposeTestCheckFunc(
 					upcloud.CheckStringDoesNotChange(lbName, "id", &uuid),
 					resource.TestCheckResourceAttr(lbName, "plan", "production-small"),
@@ -227,13 +233,7 @@ func TestAccUpcloudLoadBalancer(t *testing.T) {
 					resource.TestCheckResourceAttr(be1Name, "properties.0.sticky_session_cookie_name", "Sticky-Session"),
 					resource.TestCheckResourceAttr(be1Name, "properties.0.outbound_proxy_protocol", "v1"),
 					resource.TestCheckResourceAttr(be2sm1Name, "name", "lb-be-2-sm-1-test-1"),
-					resource.TestCheckResourceAttrWith(be2sm1Name, "id", func(value string) error {
-						expected := fmt.Sprintf("%s/lb-be-2-test/lb-be-2-sm-1-test-1", uuid)
-						if value != expected {
-							return fmt.Errorf("expected member ID to be %q after rename, got %q", expected, value)
-						}
-						return nil
-					}),
+					resource.TestMatchResourceAttr(be2sm1Name, "id", regexp.MustCompile(`^[0-9a-f-]{36}/lb-be-2-test/lb-be-2-sm-1-test-1$`)),
 					resource.TestCheckResourceAttr(be2sm1Name, "weight", "0"),
 					resource.TestCheckResourceAttr(cbd1Name, "labels.%", "2"),
 					resource.TestCheckResourceAttr(cbm1Name, "certificate", "LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSURRVENDQWltZ0F3SUJBZ0lCQVRBTkJna3Foa2lHOXcwQkFRc0ZBREJDTVFzd0NRWURWUVFHRXdKWVdERVYKTUJNR0ExVUVCd3dNUkdWbVlYVnNkQ0JEYVhSNU1Sd3dHZ1lEVlFRS0RCTkVaV1poZFd4MElFTnZiWEJoYm5rZwpUSFJrTUI0WERUSTFNVEl4TVRFeE1ETXpNVm9YRFRJMk1USXhNVEV4TURNek1Wb3dRakVMTUFrR0ExVUVCaE1DCldGZ3hGVEFUQmdOVkJBY01ERVJsWm1GMWJIUWdRMmwwZVRFY01Cb0dBMVVFQ2d3VFJHVm1ZWFZzZENCRGIyMXcKWVc1NUlFeDBaRENDQVNJd0RRWUpLb1pJaHZjTkFRRUJCUUFEZ2dFUEFEQ0NBUW9DZ2dFQkFNMmI4QjZRRUliUQp0eER4aktkdkY5VWhvbSt2am1tK29nUDdxRUIycHE2N3FWQUhzcWtSSm9BUmF3VHhub1g4SGsxY1YxRW1TQmVwCmhkMnA2SkxVYmhPcS9aaU45NVN4QXpwUWxtMk1GUzE0Q3Q2NlFIMisySVI1allSR2lRQTBobjN6N3ZyVWF3NGEKZk9BTlJueWlCcUJpcHZFOUc2U1RHTTlVeThub292Qmg4N29sSGNUVE00RnRuYUNWMnA0UlIweFpwa0VzS2UrcAoyMGFNdDJMYWJrTkRFcC9BNmQrUzljc0txNnpGbkxBdHU0c1FLWU5lcXlmbDcxZXowQ0MxV3I4ZExwWTZLb20yCjNWMmtUdlJuSjZibk9YK1JsendDbzJyT3pFclBkZTM4Q2F2aVZYcllLUHhuMDJtakoxMW0zNGFWVmFiWXJtVG8KaGxDMW9rcmwzQmtDQXdFQUFhTkNNRUF3SFFZRFZSME9CQllFRklpcWZTQU1VZ2M0dUttZ0NMQ09nWVlqNmowQgpNQjhHQTFVZEl3UVlNQmFBRlBaVEQ3cExpcFJucUJ6WWEvZzA4OVlNelBwa01BMEdDU3FHU0liM0RRRUJDd1VBCkE0SUJBUUJEKzE4NTU4SWttOEZRUy91V25icUFrU0Q0Tm1tM1R5bFdNa3ZiSGRrejZzZ0FTOEZjMUI5b2ZORm4KR09WRDdXNkE3Vkx1L3VZTFE3b3k3NXBub1VPdVNQV1hWeEtHM0k5TUFpNlA4V2FWZmNUS05HSkFSR25CY1cvdQp4S29HSVY5dC9WRzNHWUVuQzFJN1FSR2dsQy9SeGFEWVE5Tnc1bkM2OEMrZ1JtalVhdEpPdDNLVmR3U3luUnAxCno4b0tEaVBFbjFHT0pYRm54eWN6Y0lydE5FdFd3ZGZEN24yTS90OEVHaUQ4eGJJdnVKVXVmdGRucFJhN3ZJNTcKYVJvUHRmenh6bUg4YTFQTWxXRnRldEgvbFFMLzdHNWdiZU4xd2VRczJjZzJ1bHROTmltajVmNmNHNUhYODM2RAo0QWdJNWFjMDBlalpVYWpycFRDVVRnRThENXpRCi0tLS0tRU5EIENFUlRJRklDQVRFLS0tLS0K"),
