@@ -1,0 +1,214 @@
+package database
+
+import (
+	"context"
+	"testing"
+
+	v9 "github.com/UpCloudLtd/upcloud-go-api/v9/pkg/upcloud"
+	"github.com/hashicorp/terraform-plugin-framework/datasource"
+	"github.com/hashicorp/terraform-plugin-framework/path"
+	"github.com/hashicorp/terraform-plugin-framework/resource"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
+	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/hashicorp/terraform-plugin-go/tftypes"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func TestIntegrationSchemas(t *testing.T) {
+	t.Parallel()
+
+	for _, r := range []resource.Resource{&integrationResource{}, &integrationEndpointResource{}} {
+		var resp resource.SchemaResponse
+		r.Schema(context.Background(), resource.SchemaRequest{}, &resp)
+		require.False(t, resp.Diagnostics.HasError())
+		assert.False(t, resp.Schema.ValidateImplementation(context.Background()).HasError())
+	}
+}
+
+func TestRsyslogPropertiesValidate(t *testing.T) {
+	t.Parallel()
+
+	base := rsyslogPropertiesModel{
+		Server: types.StringValue("syslog.example.com"),
+		Port:   types.Int64Value(514),
+		Format: types.StringValue("rfc3164"),
+		TLS:    types.BoolValue(false),
+	}
+	with := func(modify func(p *rsyslogPropertiesModel)) rsyslogPropertiesModel {
+		p := base
+		modify(&p)
+		return p
+	}
+
+	tests := []struct {
+		name  string
+		props rsyslogPropertiesModel
+		want  []string
+	}{
+		{"valid", base, nil},
+		{"custom without logline", with(func(p *rsyslogPropertiesModel) { p.Format = types.StringValue("custom") }), []string{"logline"}},
+		{"custom with logline", with(func(p *rsyslogPropertiesModel) {
+			p.Format = types.StringValue("custom")
+			p.Logline = types.StringValue("%msg%")
+		}), nil},
+		{"logline with other format", with(func(p *rsyslogPropertiesModel) { p.Logline = types.StringValue("%msg%") }), []string{"logline"}},
+		{"sd with rfc3164", with(func(p *rsyslogPropertiesModel) { p.SD = types.StringValue("sd") }), []string{"sd"}},
+		{"sd with rfc5424", with(func(p *rsyslogPropertiesModel) {
+			p.Format = types.StringValue("rfc5424")
+			p.SD = types.StringValue("sd")
+		}), nil},
+		{"certificates without tls", with(func(p *rsyslogPropertiesModel) {
+			p.TLS = types.BoolNull()
+			p.CA = types.StringValue("ca")
+			p.Key = types.StringValue("key")
+		}), []string{"ca", "key"}},
+		{"certificates with tls", with(func(p *rsyslogPropertiesModel) {
+			p.TLS = types.BoolValue(true)
+			p.CA = types.StringValue("ca")
+		}), nil},
+		{"unknown values", with(func(p *rsyslogPropertiesModel) {
+			p.Format = types.StringUnknown()
+			p.TLS = types.BoolUnknown()
+			p.CA = types.StringValue("ca")
+		}), nil},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			var got []string
+			for _, d := range tt.props.validate(path.Root("rsyslog_properties")).Errors() {
+				got = append(got, d.(interface{ Path() path.Path }).Path().String())
+			}
+			var want []string
+			for _, w := range tt.want {
+				want = append(want, "rsyslog_properties."+w)
+			}
+			assert.ElementsMatch(t, want, got)
+		})
+	}
+}
+
+func TestRsyslogPropertiesToAPI(t *testing.T) {
+	t.Parallel()
+
+	props := rsyslogPropertiesModel{
+		Server:         types.StringValue("syslog.example.com"),
+		Port:           types.Int64Value(514),
+		Format:         types.StringValue("rfc5424"),
+		TLS:            types.BoolValue(false),
+		MaxMessageSize: types.Int64Unknown(),
+	}
+
+	// Unknown computed values and unset optional values are not sent. Empty sd is sent for rfc5424 to clear removed values.
+	assert.Equal(t, map[string]any{"server": "syslog.example.com", "port": int64(514), "format": "rfc5424", "tls": false, "sd": ""}, props.toAPI())
+}
+
+func TestRsyslogFromAPI(t *testing.T) {
+	t.Parallel()
+
+	api := map[string]any{
+		"server": "syslog.example.com", "port": float64(514), "tls": true, "format": "rfc5424",
+		"max_message_size": float64(8192), "sd": "", "ca": "api-ca", "cert": "api-cert", "key": "api-key",
+	}
+
+	// Import: everything is read from the API, empty strings are mapped to null only for values that are not set.
+	imported := rsyslogFromAPI(nil, api)
+	assert.Equal(t, int64(514), imported.Port.ValueInt64())
+	assert.Equal(t, int64(8192), imported.MaxMessageSize.ValueInt64())
+	assert.True(t, imported.TLS.ValueBool())
+	assert.True(t, imported.SD.IsNull())
+	assert.Equal(t, "api-ca", imported.CA.ValueString())
+
+	// Refresh: secret values in state are kept, other values are read from the API.
+	prior := &rsyslogPropertiesModel{
+		Server: types.StringValue("old.example.com"),
+		SD:     types.StringValue(""),
+		CA:     types.StringValue("configured-ca"),
+		Key:    types.StringValue("configured-key"),
+	}
+	refreshed := rsyslogFromAPI(prior, api)
+	assert.Equal(t, "syslog.example.com", refreshed.Server.ValueString())
+	assert.Equal(t, "", refreshed.SD.ValueString())
+	assert.False(t, refreshed.SD.IsNull())
+	assert.Equal(t, "configured-ca", refreshed.CA.ValueString())
+	assert.Equal(t, "configured-key", refreshed.Key.ValueString())
+	assert.Equal(t, "api-cert", refreshed.Cert.ValueString())
+}
+
+func TestPrometheusPropertiesFromAPI(t *testing.T) {
+	t.Parallel()
+
+	api := map[string]any{"basic_auth_username": "scraper", "basic_auth_password": "masked"}
+
+	refreshed := prometheusFromAPI(&prometheusPropertiesModel{
+		BasicAuthUsername: types.StringValue("old"),
+		BasicAuthPassword: types.StringValue("secret"),
+	}, api)
+	assert.Equal(t, "scraper", refreshed.BasicAuthUsername.ValueString())
+	assert.Equal(t, "secret", refreshed.BasicAuthPassword.ValueString())
+
+	imported := prometheusFromAPI(nil, api)
+	assert.Equal(t, "masked", imported.BasicAuthPassword.ValueString())
+}
+
+func TestDatabaseComponentModels(t *testing.T) {
+	t.Parallel()
+
+	assert.Empty(t, databaseComponentModels(nil))
+
+	port := int32(9273)
+	component, host, route, usage := "prometheus", "prom.example.com", "dynamic", "primary"
+	got := databaseComponentModels(&[]v9.DatabaseServiceComponentResponse{
+		{Component: &component, Host: &host, Port: &port, Route: &route, Usage: &usage},
+		{Component: &component},
+	})
+	require.Len(t, got, 2)
+	assert.Equal(t, int64(9273), got[0].Port.ValueInt64())
+	assert.Equal(t, "prom.example.com", got[0].Host.ValueString())
+	assert.True(t, got[1].Port.IsNull())
+	assert.True(t, got[1].Host.IsNull())
+}
+
+func TestComponentsDataSourceSchema(t *testing.T) {
+	t.Parallel()
+
+	var resp datasource.SchemaResponse
+	(&componentsDataSource{}).Schema(context.Background(), datasource.SchemaRequest{}, &resp)
+	require.False(t, resp.Diagnostics.HasError())
+	assert.False(t, resp.Schema.ValidateImplementation(context.Background()).HasError())
+}
+
+func TestRequiresReplaceIfRemoved(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name        string
+		state, plan types.String
+		want        bool
+	}{
+		{"removed", types.StringValue("pem"), types.StringNull(), true},
+		{"changed", types.StringValue("pem"), types.StringValue("new"), false},
+		{"added", types.StringNull(), types.StringValue("pem"), false},
+		{"unset", types.StringNull(), types.StringNull(), false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			resp := &planmodifier.StringResponse{}
+			requiresReplaceIfRemoved().PlanModifyString(context.Background(), planmodifier.StringRequest{
+				State:       tfsdk.State{Raw: tftypes.NewValue(tftypes.String, "x")},
+				StateValue:  tt.state,
+				PlanValue:   tt.plan,
+				Plan:        tfsdk.Plan{Raw: tftypes.NewValue(tftypes.String, "x")},
+				ConfigValue: tt.plan,
+			}, resp)
+			assert.Equal(t, tt.want, resp.RequiresReplace)
+		})
+	}
+}

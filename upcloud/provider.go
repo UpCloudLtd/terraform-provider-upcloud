@@ -188,6 +188,8 @@ func (p *upcloudProvider) Configure(ctx context.Context, req provider.ConfigureR
 func (p *upcloudProvider) Resources(_ context.Context) []func() resource.Resource {
 	return []func() resource.Resource{
 		database.NewConnectionPoolResource,
+		database.NewIntegrationEndpointResource,
+		database.NewIntegrationResource,
 		database.NewLogicalDatabaseResource,
 		database.NewMySQLResource,
 		database.NewOpenSearchResource,
@@ -241,6 +243,7 @@ func (p *upcloudProvider) DataSources(_ context.Context) []func() datasource.Dat
 		cloud.NewHostsDataSource,
 		cloud.NewZoneDataSource,
 		cloud.NewZonesDataSource,
+		database.NewComponentsDataSource,
 		ip.NewIPAddressesDataSource,
 		kubernetes.NewKubernetesClusterDataSource,
 		kubernetes.NewKubernetesKubeconfigDataSource,
