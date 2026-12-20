@@ -169,22 +169,42 @@ func (r *integrationEndpointResource) Schema(_ context.Context, _ resource.Schem
 						Optional:            true,
 					},
 					"ca": schema.StringAttribute{
-						Description: "CA certificate in PEM format. Can be used only if `tls` is `true`.",
+						Description: "CA certificate in PEM format. Can be used only if `tls` is `true`. Removing the value forces replacement of the endpoint.",
 						Optional:    true,
+						PlanModifiers: []planmodifier.String{
+							requiresReplaceIfRemoved(),
+						},
 					},
 					"cert": schema.StringAttribute{
-						Description: "Client certificate in PEM format. Can be used only if `tls` is `true`.",
+						Description: "Client certificate in PEM format. Can be used only if `tls` is `true`. Removing the value forces replacement of the endpoint.",
 						Optional:    true,
+						PlanModifiers: []planmodifier.String{
+							requiresReplaceIfRemoved(),
+						},
 					},
 					"key": schema.StringAttribute{
-						Description: "Client private key in PEM format. Can be used only if `tls` is `true`.",
+						Description: "Client private key in PEM format. Can be used only if `tls` is `true`. Removing the value forces replacement of the endpoint.",
 						Optional:    true,
-						Sensitive:   true,
+						PlanModifiers: []planmodifier.String{
+							requiresReplaceIfRemoved(),
+						},
+						Sensitive: true,
 					},
 				},
 			},
 		},
 	}
+}
+
+// requiresReplaceIfRemoved forces replacement when a value is removed from the configuration, as the API cannot clear the value with a modify request.
+func requiresReplaceIfRemoved() planmodifier.String {
+	return stringplanmodifier.RequiresReplaceIf(
+		func(_ context.Context, req planmodifier.StringRequest, resp *stringplanmodifier.RequiresReplaceIfFuncResponse) {
+			resp.RequiresReplace = !req.StateValue.IsNull() && req.PlanValue.IsNull()
+		},
+		"Value cannot be cleared in place. Removing it from the configuration forces replacement of the resource.",
+		"Value cannot be cleared in place. Removing it from the configuration forces replacement of the resource.",
+	)
 }
 
 func (r *integrationEndpointResource) ValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {

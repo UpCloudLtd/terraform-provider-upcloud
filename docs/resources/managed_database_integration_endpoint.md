@@ -76,9 +76,9 @@ Required Attributes:
 
 Optional Attributes:
 
-- `ca` (String) CA certificate in PEM format. Can be used only if `tls` is `true`.
-- `cert` (String) Client certificate in PEM format. Can be used only if `tls` is `true`.
-- `key` (String, Sensitive) Client private key in PEM format. Can be used only if `tls` is `true`.
+- `ca` (String) CA certificate in PEM format. Can be used only if `tls` is `true`. Removing the value forces replacement of the endpoint.
+- `cert` (String) Client certificate in PEM format. Can be used only if `tls` is `true`. Removing the value forces replacement of the endpoint.
+- `key` (String, Sensitive) Client private key in PEM format. Can be used only if `tls` is `true`. Removing the value forces replacement of the endpoint.
 - `logline` (String) Template of the message. Required if `format` is `custom`.
 - `max_message_size` (Number) Maximum message size in bytes. If not set, the default value of the API is used.
 - `sd` (String) Structured data block for the message. Can be used only if `format` is `rfc5424`.

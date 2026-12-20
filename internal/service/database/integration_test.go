@@ -8,7 +8,10 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/hashicorp/terraform-plugin-go/tftypes"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -177,4 +180,35 @@ func TestComponentsDataSourceSchema(t *testing.T) {
 	(&componentsDataSource{}).Schema(context.Background(), datasource.SchemaRequest{}, &resp)
 	require.False(t, resp.Diagnostics.HasError())
 	assert.False(t, resp.Schema.ValidateImplementation(context.Background()).HasError())
+}
+
+func TestRequiresReplaceIfRemoved(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name        string
+		state, plan types.String
+		want        bool
+	}{
+		{"removed", types.StringValue("pem"), types.StringNull(), true},
+		{"changed", types.StringValue("pem"), types.StringValue("new"), false},
+		{"added", types.StringNull(), types.StringValue("pem"), false},
+		{"unset", types.StringNull(), types.StringNull(), false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			resp := &planmodifier.StringResponse{}
+			requiresReplaceIfRemoved().PlanModifyString(context.Background(), planmodifier.StringRequest{
+				State:       tfsdk.State{Raw: tftypes.NewValue(tftypes.String, "x")},
+				StateValue:  tt.state,
+				PlanValue:   tt.plan,
+				Plan:        tfsdk.Plan{Raw: tftypes.NewValue(tftypes.String, "x")},
+				ConfigValue: tt.plan,
+			}, resp)
+			assert.Equal(t, tt.want, resp.RequiresReplace)
+		})
+	}
 }
