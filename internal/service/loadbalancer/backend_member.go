@@ -254,11 +254,12 @@ func (r *backendMemberResource) read(ctx context.Context, req resource.ReadReque
 }
 
 func (r *backendMemberResource) update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	var data backendMemberModel
+	var data, state backendMemberModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &data)...)
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
 
 	var loadbalancer, backendName, name string
-	err := utils.UnmarshalID(data.ID.ValueString(), &loadbalancer, &backendName, &name)
+	err := utils.UnmarshalID(state.ID.ValueString(), &loadbalancer, &backendName, &name)
 	if err != nil {
 		resp.Diagnostics.AddError(
 			"Unable to unmarshal loadbalancer backend member name",
