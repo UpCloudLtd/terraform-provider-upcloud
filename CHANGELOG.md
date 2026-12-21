@@ -5,6 +5,10 @@ See updating [Changelog example here](https://keepachangelog.com/en/1.0.0/)
 
 ## [Unreleased]
 
+### Fixed
+
+- `upcloud_loadbalancer_frontend_rule`: validate the API's 40-entry limit for each matcher type during planning.
+
 ## [5.50.1] - 2026-12-07
 
 ### Fixed
