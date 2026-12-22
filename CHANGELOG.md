@@ -5,6 +5,10 @@ See updating [Changelog example here](https://keepachangelog.com/en/1.0.0/)
 
 ## [Unreleased]
 
+### Fixed
+
+- `upcloud_loadbalancer_frontend_rule`: update matcher count validation to match API limits (40 matchers per rule).
+
 ## [5.50.1] - 2026-12-07
 
 ### Fixed
