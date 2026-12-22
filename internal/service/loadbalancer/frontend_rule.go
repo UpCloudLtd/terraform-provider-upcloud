@@ -34,6 +34,8 @@ var (
 	_ resource.ResourceWithImportState = &frontendRuleResource{}
 )
 
+const maxFrontendRuleMatcherCount = 40
+
 func NewFrontendRuleResource() resource.Resource {
 	return &frontendRuleResource{}
 }
@@ -347,7 +349,7 @@ func (r *frontendRuleResource) Schema(_ context.Context, _ resource.SchemaReques
 				},
 			},
 			"matchers": schema.ListNestedBlock{
-				MarkdownDescription: "Set of rule matchers. If rule doesn't have matchers, then action applies to all incoming requests.",
+				MarkdownDescription: "Set of rule matchers. Each matcher type supports up to 40 entries. If rule doesn't have matchers, then action applies to all incoming requests.",
 				NestedObject: schema.NestedBlockObject{
 					Blocks: map[string]schema.Block{
 						"body_size": schema.ListNestedBlock{
@@ -357,7 +359,7 @@ func (r *frontendRuleResource) Schema(_ context.Context, _ resource.SchemaReques
 								listplanmodifier.RequiresReplace(),
 							},
 							Validators: []validator.List{
-								listvalidator.SizeBetween(0, 100),
+								listvalidator.SizeBetween(0, maxFrontendRuleMatcherCount),
 							},
 						},
 						"body_size_range": schema.ListNestedBlock{
@@ -367,7 +369,7 @@ func (r *frontendRuleResource) Schema(_ context.Context, _ resource.SchemaReques
 								listplanmodifier.RequiresReplace(),
 							},
 							Validators: []validator.List{
-								listvalidator.SizeBetween(0, 100),
+								listvalidator.SizeBetween(0, maxFrontendRuleMatcherCount),
 							},
 						},
 						"cookie": schema.ListNestedBlock{
@@ -377,7 +379,7 @@ func (r *frontendRuleResource) Schema(_ context.Context, _ resource.SchemaReques
 								listplanmodifier.RequiresReplace(),
 							},
 							Validators: []validator.List{
-								listvalidator.SizeBetween(0, 100),
+								listvalidator.SizeBetween(0, maxFrontendRuleMatcherCount),
 							},
 						},
 						"header": schema.ListNestedBlock{
@@ -388,7 +390,7 @@ func (r *frontendRuleResource) Schema(_ context.Context, _ resource.SchemaReques
 								listplanmodifier.RequiresReplace(),
 							},
 							Validators: []validator.List{
-								listvalidator.SizeBetween(0, 100),
+								listvalidator.SizeBetween(0, maxFrontendRuleMatcherCount),
 							},
 						},
 						"request_header": schema.ListNestedBlock{
@@ -398,7 +400,7 @@ func (r *frontendRuleResource) Schema(_ context.Context, _ resource.SchemaReques
 								listplanmodifier.RequiresReplace(),
 							},
 							Validators: []validator.List{
-								listvalidator.SizeBetween(0, 100),
+								listvalidator.SizeBetween(0, maxFrontendRuleMatcherCount),
 							},
 						},
 						"response_header": schema.ListNestedBlock{
@@ -408,7 +410,7 @@ func (r *frontendRuleResource) Schema(_ context.Context, _ resource.SchemaReques
 								listplanmodifier.RequiresReplace(),
 							},
 							Validators: []validator.List{
-								listvalidator.SizeBetween(0, 100),
+								listvalidator.SizeBetween(0, maxFrontendRuleMatcherCount),
 							},
 						},
 						"host": schema.ListNestedBlock{
@@ -418,7 +420,7 @@ func (r *frontendRuleResource) Schema(_ context.Context, _ resource.SchemaReques
 								listplanmodifier.RequiresReplace(),
 							},
 							Validators: []validator.List{
-								listvalidator.SizeBetween(0, 100),
+								listvalidator.SizeBetween(0, maxFrontendRuleMatcherCount),
 							},
 						},
 						"http_method": schema.ListNestedBlock{
@@ -428,7 +430,7 @@ func (r *frontendRuleResource) Schema(_ context.Context, _ resource.SchemaReques
 								listplanmodifier.RequiresReplace(),
 							},
 							Validators: []validator.List{
-								listvalidator.SizeBetween(0, 100),
+								listvalidator.SizeBetween(0, maxFrontendRuleMatcherCount),
 							},
 						},
 						"http_status": schema.ListNestedBlock{
@@ -438,7 +440,7 @@ func (r *frontendRuleResource) Schema(_ context.Context, _ resource.SchemaReques
 								listplanmodifier.RequiresReplace(),
 							},
 							Validators: []validator.List{
-								listvalidator.SizeBetween(0, 100),
+								listvalidator.SizeBetween(0, maxFrontendRuleMatcherCount),
 							},
 						},
 						"http_status_range": schema.ListNestedBlock{
@@ -448,7 +450,7 @@ func (r *frontendRuleResource) Schema(_ context.Context, _ resource.SchemaReques
 								listplanmodifier.RequiresReplace(),
 							},
 							Validators: []validator.List{
-								listvalidator.SizeBetween(0, 100),
+								listvalidator.SizeBetween(0, maxFrontendRuleMatcherCount),
 							},
 						},
 						"num_members_up": schema.ListNestedBlock{
@@ -458,7 +460,7 @@ func (r *frontendRuleResource) Schema(_ context.Context, _ resource.SchemaReques
 								listplanmodifier.RequiresReplace(),
 							},
 							Validators: []validator.List{
-								listvalidator.SizeBetween(0, 100),
+								listvalidator.SizeBetween(0, maxFrontendRuleMatcherCount),
 							},
 						},
 						"path": schema.ListNestedBlock{
@@ -468,7 +470,7 @@ func (r *frontendRuleResource) Schema(_ context.Context, _ resource.SchemaReques
 								listplanmodifier.RequiresReplace(),
 							},
 							Validators: []validator.List{
-								listvalidator.SizeBetween(0, 100),
+								listvalidator.SizeBetween(0, maxFrontendRuleMatcherCount),
 							},
 						},
 						"src_ip": schema.ListNestedBlock{
@@ -478,7 +480,7 @@ func (r *frontendRuleResource) Schema(_ context.Context, _ resource.SchemaReques
 								listplanmodifier.RequiresReplace(),
 							},
 							Validators: []validator.List{
-								listvalidator.SizeBetween(0, 100),
+								listvalidator.SizeBetween(0, maxFrontendRuleMatcherCount),
 							},
 						},
 						"src_port": schema.ListNestedBlock{
@@ -488,7 +490,7 @@ func (r *frontendRuleResource) Schema(_ context.Context, _ resource.SchemaReques
 								listplanmodifier.RequiresReplace(),
 							},
 							Validators: []validator.List{
-								listvalidator.SizeBetween(0, 100),
+								listvalidator.SizeBetween(0, maxFrontendRuleMatcherCount),
 							},
 						},
 						"src_port_range": schema.ListNestedBlock{
@@ -498,7 +500,7 @@ func (r *frontendRuleResource) Schema(_ context.Context, _ resource.SchemaReques
 								listplanmodifier.RequiresReplace(),
 							},
 							Validators: []validator.List{
-								listvalidator.SizeBetween(0, 100),
+								listvalidator.SizeBetween(0, maxFrontendRuleMatcherCount),
 							},
 						},
 						"url": schema.ListNestedBlock{
@@ -508,7 +510,7 @@ func (r *frontendRuleResource) Schema(_ context.Context, _ resource.SchemaReques
 								listplanmodifier.RequiresReplace(),
 							},
 							Validators: []validator.List{
-								listvalidator.SizeBetween(0, 100),
+								listvalidator.SizeBetween(0, maxFrontendRuleMatcherCount),
 							},
 						},
 						"url_param": schema.ListNestedBlock{
@@ -518,7 +520,7 @@ func (r *frontendRuleResource) Schema(_ context.Context, _ resource.SchemaReques
 								listplanmodifier.RequiresReplace(),
 							},
 							Validators: []validator.List{
-								listvalidator.SizeBetween(0, 100),
+								listvalidator.SizeBetween(0, maxFrontendRuleMatcherCount),
 							},
 						},
 						"url_query": schema.ListNestedBlock{
@@ -528,7 +530,7 @@ func (r *frontendRuleResource) Schema(_ context.Context, _ resource.SchemaReques
 								listplanmodifier.RequiresReplace(),
 							},
 							Validators: []validator.List{
-								listvalidator.SizeBetween(0, 100),
+								listvalidator.SizeBetween(0, maxFrontendRuleMatcherCount),
 							},
 						},
 					},
