@@ -101,7 +101,7 @@ resource "upcloud_loadbalancer_backend" "lb_be_1" {
 ### Blocks
 
 - `actions` (Block List) Rule actions. (see [below for nested schema](#nestedblock--actions))
-- `matchers` (Block List) Set of rule matchers. If rule doesn't have matchers, then action applies to all incoming requests. (see [below for nested schema](#nestedblock--matchers))
+- `matchers` (Block List) Set of rule matchers. Each matcher type supports up to 40 entries. If rule doesn't have matchers, then action applies to all incoming requests. (see [below for nested schema](#nestedblock--matchers))
 
 ### Read-Only
 

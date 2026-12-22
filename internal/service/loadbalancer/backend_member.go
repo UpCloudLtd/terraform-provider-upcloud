@@ -11,6 +11,7 @@ import (
 	"github.com/UpCloudLtd/upcloud-go-api/v8/upcloud/service"
 	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
@@ -58,7 +59,7 @@ func backendMemberSchema() schema.Schema {
 				MarkdownDescription: "ID of the backend member. ID is in `{load balancer UUID}/{backend name}/{member name}` format.",
 				Computed:            true,
 				PlanModifiers: []planmodifier.String{
-					stringplanmodifier.UseStateForUnknown(),
+					useStateForUnknownUnlessNameChanges(),
 				},
 			},
 			"ip": schema.StringAttribute{
@@ -101,6 +102,39 @@ func backendMemberSchema() schema.Schema {
 				},
 			},
 		},
+	}
+}
+
+// useStateForUnknownUnlessNameChanges keeps the ID from state unless the member is renamed, as the member name is part of the ID.
+func useStateForUnknownUnlessNameChanges() planmodifier.String {
+	return &idUnlessNameChangesPlanModifier{}
+}
+
+type idUnlessNameChangesPlanModifier struct{}
+
+func (m *idUnlessNameChangesPlanModifier) Description(_ context.Context) string {
+	return "Uses the ID from state unless the member name changes."
+}
+
+func (m *idUnlessNameChangesPlanModifier) MarkdownDescription(ctx context.Context) string {
+	return m.Description(ctx)
+}
+
+func (m *idUnlessNameChangesPlanModifier) PlanModifyString(ctx context.Context, req planmodifier.StringRequest, resp *planmodifier.StringResponse) {
+	// Nothing to preserve on create or destroy, or when the value is already known.
+	if req.State.Raw.IsNull() || req.Plan.Raw.IsNull() || !req.PlanValue.IsUnknown() {
+		return
+	}
+
+	var stateName, planName types.String
+	resp.Diagnostics.Append(req.State.GetAttribute(ctx, path.Root("name"), &stateName)...)
+	resp.Diagnostics.Append(req.Plan.GetAttribute(ctx, path.Root("name"), &planName)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	if stateName.Equal(planName) {
+		resp.PlanValue = req.StateValue
 	}
 }
 
@@ -220,11 +254,12 @@ func (r *backendMemberResource) read(ctx context.Context, req resource.ReadReque
 }
 
 func (r *backendMemberResource) update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	var data backendMemberModel
+	var data, state backendMemberModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &data)...)
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
 
 	var loadbalancer, backendName, name string
-	err := utils.UnmarshalID(data.ID.ValueString(), &loadbalancer, &backendName, &name)
+	err := utils.UnmarshalID(state.ID.ValueString(), &loadbalancer, &backendName, &name)
 	if err != nil {
 		resp.Diagnostics.AddError(
 			"Unable to unmarshal loadbalancer backend member name",
@@ -239,7 +274,7 @@ func (r *backendMemberResource) update(ctx context.Context, req resource.UpdateR
 		BackendName: backendName,
 		Name:        name,
 		Member: request.ModifyLoadBalancerBackendMember{
-			Name:        name,
+			Name:        data.Name.ValueString(),
 			Weight:      upcloud.IntPtr(int(data.Weight.ValueInt64())),
 			MaxSessions: upcloud.IntPtr(int(data.MaxSessions.ValueInt64())),
 			Enabled:     data.Enabled.ValueBoolPointer(),
