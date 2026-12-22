@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/stretchr/testify/require"
 )
 
@@ -307,4 +308,40 @@ func TestNormalizeCertificate(t *testing.T) {
 			require.Equal(t, tt.expected, result)
 		})
 	}
+}
+
+func TestSetCertificateValue(t *testing.T) {
+	clean := base64.StdEncoding.EncodeToString([]byte(testCertificateClean))
+	dirty := base64.StdEncoding.EncodeToString([]byte(testCertificateWithWhitespace))
+	other := base64.StdEncoding.EncodeToString([]byte("-----BEGIN CERTIFICATE-----\nb3RoZXI=\n-----END CERTIFICATE-----\n"))
+	apiValue := []byte(testCertificateClean)
+
+	t.Run("import sets normalized API value", func(t *testing.T) {
+		value := types.StringNull()
+		diags := setCertificateValue("certificate", &value, &apiValue, false)
+		require.False(t, diags.HasError())
+		require.Equal(t, clean, value.ValueString())
+	})
+
+	t.Run("matching configured value is kept", func(t *testing.T) {
+		for _, verify := range []bool{true, false} {
+			value := types.StringValue(dirty)
+			diags := setCertificateValue("certificate", &value, &apiValue, verify)
+			require.False(t, diags.HasError())
+			require.Equal(t, dirty, value.ValueString())
+		}
+	})
+
+	t.Run("mismatch is an error when verifying", func(t *testing.T) {
+		value := types.StringValue(other)
+		diags := setCertificateValue("certificate", &value, &apiValue, true)
+		require.True(t, diags.HasError())
+	})
+
+	t.Run("mismatch is recorded as drift on read", func(t *testing.T) {
+		value := types.StringValue(other)
+		diags := setCertificateValue("certificate", &value, &apiValue, false)
+		require.False(t, diags.HasError())
+		require.Equal(t, clean, value.ValueString())
+	})
 }

@@ -456,6 +456,40 @@ func TestAccUpcloudLoadBalancer_network(t *testing.T) {
 	})
 }
 
+func TestAccUpcloudLoadBalancerAuthorityCertificateBundle(t *testing.T) {
+	testDataS1 := utils.ReadTestDataFile(t, "testdata/authority_certificate_bundle_s1.tf")
+	testDataS2 := utils.ReadTestDataFile(t, "testdata/authority_certificate_bundle_s2.tf")
+	name := "upcloud_loadbalancer_authority_certificate_bundle.this"
+
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { upcloud.TestAccPreCheck(t) },
+		ProtoV6ProviderFactories: upcloud.TestAccProviderFactories,
+		Steps: []resource.TestStep{
+			{
+				Config: testDataS1,
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttrSet(name, "id"),
+					resource.TestCheckResourceAttrSet(name, "certificate"),
+					resource.TestCheckResourceAttrSet(name, "not_after"),
+					resource.TestCheckResourceAttr(name, "labels.%", "0"),
+				),
+			},
+			{
+				Config: testDataS2,
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(name, "name", "tf-acc-test-lb-authority-cert-cert-renamed"),
+					resource.TestCheckResourceAttr(name, "labels.%", "1"),
+				),
+			},
+			{
+				ResourceName:      name,
+				ImportState:       true,
+				ImportStateVerify: true,
+			},
+		},
+	})
+}
+
 func TestAccUpcloudLoadBalancerManualCertificateBundle(t *testing.T) {
 	testDataS1 := utils.ReadTestDataFile(t, "testdata/manual_certificate_bundle_s1.tf")
 	testDataS2 := utils.ReadTestDataFile(t, "testdata/manual_certificate_bundle_s2.tf")

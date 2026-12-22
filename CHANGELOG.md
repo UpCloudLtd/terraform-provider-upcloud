@@ -5,6 +5,10 @@ See updating [Changelog example here](https://keepachangelog.com/en/1.0.0/)
 
 ## [Unreleased]
 
+### Added
+
+- `upcloud_loadbalancer_authority_certificate_bundle`: new resource for managing load balancer authority (CA) certificate bundles.
+
 ### Fixed
 
 - `upcloud_loadbalancer_static_backend_member`, `upcloud_loadbalancer_dynamic_backend_member`: renaming a member by changing `name` now renames the member in place and updates the member `id`. Before, apply failed with "Provider produced inconsistent result after apply".
