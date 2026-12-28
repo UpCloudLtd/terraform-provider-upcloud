@@ -2,9 +2,12 @@ package upcloud
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/UpCloudLtd/terraform-provider-upcloud/internal/config"
 	"github.com/UpCloudLtd/terraform-provider-upcloud/internal/utils"
@@ -30,6 +33,56 @@ func toTfTypesValue(t *testing.T, v attr.Value) tftypes.Value {
 	val, err := v.ToTerraformValue(context.Background())
 	require.NoError(t, err)
 	return val
+}
+
+func TestProvider_RequestTimeoutAppliesToV9Client(t *testing.T) {
+	release := make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Respond to the login check done while configuring the provider and stall all other requests.
+		if strings.HasSuffix(r.URL.Path, "/account") {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"account":{"username":"test"}}`))
+			return
+		}
+		<-release
+	}))
+	defer server.Close()
+	defer close(release)
+
+	t.Setenv(upcloud.EnvDebugAPIBaseURL, server.URL)
+	t.Setenv("UPCLOUD_USERNAME", "")
+	t.Setenv("UPCLOUD_PASSWORD", "")
+
+	p := New()
+	schemaResp := provider.SchemaResponse{}
+	p.Schema(context.Background(), provider.SchemaRequest{}, &schemaResp)
+
+	raw := tftypes.NewValue(schemaResp.Schema.Type().TerraformType(context.Background()), map[string]tftypes.Value{
+		"username":            toTfTypesValue(t, types.StringNull()),
+		"password":            toTfTypesValue(t, types.StringNull()),
+		"token":               toTfTypesValue(t, types.StringValue("test-token")),
+		"retry_wait_min_sec":  toTfTypesValue(t, types.Int64Null()),
+		"retry_wait_max_sec":  toTfTypesValue(t, types.Int64Null()),
+		"retry_max":           toTfTypesValue(t, types.Int64Null()),
+		"request_timeout_sec": toTfTypesValue(t, types.Int64Value(1)),
+	})
+
+	resp := provider.ConfigureResponse{}
+	p.Configure(context.Background(), provider.ConfigureRequest{
+		Config: tfsdk.Config{Raw: raw, Schema: schemaResp.Schema},
+	}, &resp)
+	require.False(t, resp.Diagnostics.HasError(), resp.Diagnostics)
+
+	client, diags := utils.GetV9ClientFromProviderData(resp.ResourceData)
+	require.False(t, diags.HasError(), diags)
+
+	// The context deadline only prevents the test from hanging if the client has no timeout.
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	_, err := client.ListObjectStoragesWithResponse(ctx, &upcloud.ListObjectStoragesParams{})
+	require.Error(t, err)
+	assert.NoError(t, ctx.Err(), "request was not stopped by the client timeout")
 }
 
 func TestProvider_LoggingAndUserAgent(t *testing.T) {
