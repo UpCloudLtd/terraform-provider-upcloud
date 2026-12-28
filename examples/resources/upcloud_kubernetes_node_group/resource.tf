@@ -35,6 +35,13 @@ resource "upcloud_kubernetes_node_group" "group" {
     managedBy = "terraform"
   }
 
+  # Install package updates, including Kubernetes patch updates, on Sundays at 03:00 UTC
+  node_updates {
+    kubernetes_patches = true
+    schedule_dow       = "Sunday"
+    schedule_time      = "03:00"
+  }
+
   taint {
     effect = "NoExecute"
     key    = "taintKey"

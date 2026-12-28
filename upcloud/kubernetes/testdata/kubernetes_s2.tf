@@ -74,6 +74,10 @@ resource "upcloud_kubernetes_node_group" "g2" {
     "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIO3fnjc8UrsYDNU8365mL3lnOPQJg18V42Lt8U/8Sm+r testt_test"
   ]
   utility_network_access = false
+  node_updates {
+    schedule_dow  = "daily"
+    schedule_time = "06:00"
+  }
 }
 
 resource "upcloud_kubernetes_node_group" "g3" {

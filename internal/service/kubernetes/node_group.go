@@ -3,15 +3,18 @@ package kubernetes
 import (
 	"context"
 	"fmt"
+	"io"
+	"math"
+	"net/http"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/UpCloudLtd/terraform-provider-upcloud/internal/utils"
 	validatorutil "github.com/UpCloudLtd/terraform-provider-upcloud/internal/validator"
 
-	"github.com/UpCloudLtd/upcloud-go-api/v8/upcloud"
-	"github.com/UpCloudLtd/upcloud-go-api/v8/upcloud/request"
-	"github.com/UpCloudLtd/upcloud-go-api/v8/upcloud/service"
+	v9 "github.com/UpCloudLtd/upcloud-go-api/v9/pkg/upcloud"
+	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
@@ -32,6 +35,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/hashicorp/terraform-plugin-log/tflog"
 )
 
 var (
@@ -40,10 +44,16 @@ var (
 	_ resource.ResourceWithImportState = &kubernetesNodeGroupResource{}
 )
 
-var validTaintKeyRegExp = regexp.MustCompile("^[ -^`-~]+[ -~]*$") // Printable ASCII characters: ' ' (Space), ..., '^', '_', '`', ..., `~`
+var (
+	validTaintKeyRegExp = regexp.MustCompile("^[ -^`-~]+[ -~]*$") // Printable ASCII characters: ' ' (Space), ..., '^', '_', '`', ..., `~`
+	validScheduleTime   = regexp.MustCompile("^([01][0-9]|2[0-3]):[0-5][0-9]$")
+)
 
 const (
 	invalidTaintKeyMessage = "must only contain printable ASCII characters and must not start with an underscore"
+
+	nodeGroupPollInterval = 5 * time.Second
+	nodeGroupMaxRetries   = 3
 )
 
 func NewKubernetesNodeGroupResource() resource.Resource {
@@ -51,7 +61,7 @@ func NewKubernetesNodeGroupResource() resource.Resource {
 }
 
 type kubernetesNodeGroupResource struct {
-	client *service.Service
+	client *v9.ClientWithResponses
 }
 
 func (r *kubernetesNodeGroupResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
@@ -60,7 +70,7 @@ func (r *kubernetesNodeGroupResource) Metadata(_ context.Context, req resource.M
 
 // Configure adds the provider configured client to the resource.
 func (r *kubernetesNodeGroupResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
-	r.client, resp.Diagnostics = utils.GetClientFromProviderData(req.ProviderData)
+	r.client, resp.Diagnostics = utils.GetV9ClientFromProviderData(req.ProviderData)
 }
 
 type kubernetesNodeGroupModel struct {
@@ -75,6 +85,7 @@ type kubernetesNodeGroupModel struct {
 	Name                 types.String `tfsdk:"name"`
 	NamePrefix           types.String `tfsdk:"name_prefix"`
 	NodeCount            types.Int64  `tfsdk:"node_count"`
+	NodeUpdates          types.List   `tfsdk:"node_updates"`
 	Plan                 types.String `tfsdk:"plan"`
 	SSHKeys              types.Set    `tfsdk:"ssh_keys"`
 	StorageEncryption    types.String `tfsdk:"storage_encryption"`
@@ -97,6 +108,12 @@ type gpuPlanModel struct {
 type cloudNativePlanModel struct {
 	StorageSize types.Int64  `tfsdk:"storage_size"`
 	StorageTier types.String `tfsdk:"storage_tier"`
+}
+
+type nodeUpdatesModel struct {
+	KubernetesPatches types.Bool   `tfsdk:"kubernetes_patches"`
+	ScheduleDow       types.String `tfsdk:"schedule_dow"`
+	ScheduleTime      types.String `tfsdk:"schedule_time"`
 }
 
 type kubeletArgModel struct {
@@ -173,7 +190,7 @@ func (r *kubernetesNodeGroupResource) Schema(_ context.Context, _ resource.Schem
 				MarkdownDescription: "Amount of nodes to provision in the node group.",
 				Required:            true,
 				Validators: []validator.Int64{
-					int64validator.AtLeast(0),
+					int64validator.Between(0, math.MaxInt32),
 				},
 			},
 			"plan": schema.StringAttribute{
@@ -208,8 +225,8 @@ func (r *kubernetesNodeGroupResource) Schema(_ context.Context, _ resource.Schem
 				},
 				Validators: []validator.String{
 					stringvalidator.OneOf(
-						string(upcloud.StorageEncryptionDataAtRest),
-						string(upcloud.StorageEncryptionNone),
+						string(v9.KubernetesStorageEncryptionDataAtRest),
+						string(v9.KubernetesStorageEncryptionNone),
 					),
 				},
 			},
@@ -224,6 +241,57 @@ func (r *kubernetesNodeGroupResource) Schema(_ context.Context, _ resource.Schem
 			},
 		},
 		Blocks: map[string]schema.Block{
+			"node_updates": schema.ListNestedBlock{
+				MarkdownDescription: "Schedule for periodic package updates on the nodes of this group. Changing this block replaces the node group.",
+				PlanModifiers: []planmodifier.List{
+					listplanmodifier.RequiresReplace(),
+				},
+				Validators: []validator.List{
+					listvalidator.SizeAtMost(1),
+				},
+				NestedObject: schema.NestedBlockObject{
+					Attributes: map[string]schema.Attribute{
+						"kubernetes_patches": schema.BoolAttribute{
+							MarkdownDescription: "If set to true, updates include Kubernetes package patch updates (kubeadm, kubectl, kubelet).",
+							Optional:            true,
+							Computed:            true,
+							Default:             booldefault.StaticBool(false),
+							PlanModifiers: []planmodifier.Bool{
+								boolplanmodifier.RequiresReplace(),
+							},
+						},
+						"schedule_dow": schema.StringAttribute{
+							MarkdownDescription: "The day of the week on which updates are performed. Valid values are `Monday`, `Tuesday`, `Wednesday`, `Thursday`, `Friday`, `Saturday`, `Sunday`, and `daily`.",
+							Required:            true,
+							PlanModifiers: []planmodifier.String{
+								stringplanmodifier.RequiresReplace(),
+							},
+							Validators: []validator.String{
+								stringvalidator.OneOf(
+									string(v9.KubernetesNodeUpdatesScheduleDowMonday),
+									string(v9.KubernetesNodeUpdatesScheduleDowTuesday),
+									string(v9.KubernetesNodeUpdatesScheduleDowWednesday),
+									string(v9.KubernetesNodeUpdatesScheduleDowThursday),
+									string(v9.KubernetesNodeUpdatesScheduleDowFriday),
+									string(v9.KubernetesNodeUpdatesScheduleDowSaturday),
+									string(v9.KubernetesNodeUpdatesScheduleDowSunday),
+									string(v9.KubernetesNodeUpdatesScheduleDowDaily),
+								),
+							},
+						},
+						"schedule_time": schema.StringAttribute{
+							MarkdownDescription: "The time at which updates are applied, in UTC and `HH:MM` format, e.g. `06:00`.",
+							Required:            true,
+							PlanModifiers: []planmodifier.String{
+								stringplanmodifier.RequiresReplace(),
+							},
+							Validators: []validator.String{
+								stringvalidator.RegexMatches(validScheduleTime, "must be a time in HH:MM format"),
+							},
+						},
+					},
+				},
+			},
 			"custom_plan": schema.ListNestedBlock{
 				MarkdownDescription: "Resource properties for custom plan. This block is required for `custom` plans only.",
 				PlanModifiers: []planmodifier.List{
@@ -270,15 +338,15 @@ func (r *kubernetesNodeGroupResource) Schema(_ context.Context, _ resource.Schem
 							MarkdownDescription: "The storage tier to use.",
 							Optional:            true,
 							Computed:            true,
-							Default:             stringdefault.StaticString(string(upcloud.KubernetesStorageTierMaxIOPS)),
+							Default:             stringdefault.StaticString(string(v9.KubernetesStorageTierMaxiops)),
 							PlanModifiers: []planmodifier.String{
 								stringplanmodifier.RequiresReplace(),
 							},
 							Validators: []validator.String{
 								stringvalidator.OneOf(
-									string(upcloud.KubernetesStorageTierMaxIOPS),
-									string(upcloud.KubernetesStorageTierHDD),
-									string(upcloud.KubernetesStorageTierStandard),
+									string(v9.KubernetesStorageTierMaxiops),
+									string(v9.KubernetesStorageTierHdd),
+									string(v9.KubernetesStorageTierStandard),
 								),
 							},
 						},
@@ -310,15 +378,15 @@ func (r *kubernetesNodeGroupResource) Schema(_ context.Context, _ resource.Schem
 							MarkdownDescription: "The storage tier to use.",
 							Optional:            true,
 							Computed:            true,
-							Default:             stringdefault.StaticString(string(upcloud.KubernetesStorageTierMaxIOPS)),
+							Default:             stringdefault.StaticString(string(v9.KubernetesStorageTierMaxiops)),
 							PlanModifiers: []planmodifier.String{
 								stringplanmodifier.RequiresReplace(),
 							},
 							Validators: []validator.String{
 								stringvalidator.OneOf(
-									string(upcloud.KubernetesStorageTierMaxIOPS),
-									string(upcloud.KubernetesStorageTierHDD),
-									string(upcloud.KubernetesStorageTierStandard),
+									string(v9.KubernetesStorageTierMaxiops),
+									string(v9.KubernetesStorageTierHdd),
+									string(v9.KubernetesStorageTierStandard),
 								),
 							},
 						},
@@ -350,15 +418,15 @@ func (r *kubernetesNodeGroupResource) Schema(_ context.Context, _ resource.Schem
 							MarkdownDescription: "The storage tier to use.",
 							Optional:            true,
 							Computed:            true,
-							Default:             stringdefault.StaticString(string(upcloud.KubernetesStorageTierMaxIOPS)),
+							Default:             stringdefault.StaticString(string(v9.KubernetesStorageTierMaxiops)),
 							PlanModifiers: []planmodifier.String{
 								stringplanmodifier.RequiresReplace(),
 							},
 							Validators: []validator.String{
 								stringvalidator.OneOf(
-									string(upcloud.KubernetesStorageTierMaxIOPS),
-									string(upcloud.KubernetesStorageTierHDD),
-									string(upcloud.KubernetesStorageTierStandard),
+									string(v9.KubernetesStorageTierMaxiops),
+									string(v9.KubernetesStorageTierHdd),
+									string(v9.KubernetesStorageTierStandard),
 								),
 							},
 						},
@@ -409,9 +477,9 @@ func (r *kubernetesNodeGroupResource) Schema(_ context.Context, _ resource.Schem
 							Required:            true,
 							Validators: []validator.String{
 								stringvalidator.OneOf(
-									string(upcloud.KubernetesClusterTaintEffectNoExecute),
-									string(upcloud.KubernetesClusterTaintEffectNoSchedule),
-									string(upcloud.KubernetesClusterTaintEffectPreferNoSchedule),
+									string(v9.KubernetesEffectNoExecute),
+									string(v9.KubernetesEffectNoSchedule),
+									string(v9.KubernetesEffectPreferNoSchedule),
 								),
 							},
 						},
@@ -455,9 +523,9 @@ func (r *kubernetesNodeGroupResource) Create(ctx context.Context, req resource.C
 	}
 
 	// Build the appropriate plan based on plan type
-	var customPlan *upcloud.KubernetesNodeGroupCustomPlan
-	var gpuPlan *upcloud.KubernetesNodeGroupGPUPlan
-	var cloudNativePlan *upcloud.KubernetesNodeGroupCloudNativePlan
+	var customPlan *v9.KubernetesNodeGroupCustomPlan
+	var gpuPlan *v9.KubernetesNodeGroupGPUPlan
+	var cloudNativePlan *v9.KubernetesNodeGroupCloudNativePlan
 	var diags diag.Diagnostics
 
 	planType := data.Plan.ValueString()
@@ -488,54 +556,62 @@ func (r *kubernetesNodeGroupResource) Create(ctx context.Context, req resource.C
 		return
 	}
 
+	nodeUpdates, diags := buildNodeUpdates(ctx, data.NodeUpdates)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	clusterUUID, diags := parseClusterUUID(data.Cluster.ValueString())
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
 	name := data.Name.ValueString()
 	if name == "" && !data.NamePrefix.IsNull() {
 		name = utils.WithRandomSuffix(data.NamePrefix.ValueString())
 		data.Name = types.StringValue(name)
 	}
 
-	apiReq := request.CreateKubernetesNodeGroupRequest{
-		ClusterUUID: data.Cluster.ValueString(),
-		NodeGroup: request.KubernetesNodeGroup{
-			Count:                int(data.NodeCount.ValueInt64()),
-			Labels:               utils.LabelsMapToSlice(labels),
-			Name:                 name,
-			Plan:                 data.Plan.ValueString(),
-			SSHKeys:              sshKeys,
-			Storage:              "",
-			KubeletArgs:          kubeletArgs,
-			Taints:               taints,
-			AntiAffinity:         data.AntiAffinity.ValueBool(),
-			UtilityNetworkAccess: data.UtilityNetworkAccess.ValueBoolPointer(),
-			CustomPlan:           customPlan,
-			GPUPlan:              gpuPlan,
-			CloudNativePlan:      cloudNativePlan,
-			StorageEncryption:    upcloud.StorageEncryption(data.StorageEncryption.ValueString()),
-		},
+	apiReq := v9.CreateKubernetesClusterNodeGroupJSONRequestBody{
+		Count: int32(data.NodeCount.ValueInt64()),
+		Labels: nonEmptyPointer(utils.LabelsMapToSliceFn(labels, func(k, v string) v9.KubernetesLabel {
+			return v9.KubernetesLabel{Key: k, Value: &v}
+		})),
+		Name:                 name,
+		Plan:                 data.Plan.ValueString(),
+		SshKeys:              nonEmptyPointer(sshKeys),
+		KubeletArgs:          nonEmptyPointer(kubeletArgs),
+		Taints:               nonEmptyPointer(taints),
+		AntiAffinity:         data.AntiAffinity.ValueBoolPointer(),
+		UtilityNetworkAccess: data.UtilityNetworkAccess.ValueBoolPointer(),
+		CustomPlan:           customPlan,
+		GpuPlan:              gpuPlan,
+		CloudNativePlan:      cloudNativePlan,
+		NodeUpdates:          nodeUpdates,
+	}
+	if encryption := data.StorageEncryption.ValueString(); encryption != "" {
+		storageEncryption := v9.KubernetesStorageEncryption(encryption)
+		apiReq.StorageEncryption = &storageEncryption
 	}
 
-	ng, err := r.client.CreateKubernetesNodeGroup(ctx, &apiReq)
+	apiResp, err := r.client.CreateKubernetesClusterNodeGroupWithResponse(ctx, clusterUUID, apiReq)
 	if err != nil {
-		resp.Diagnostics.AddError(
-			"Unable to create Kubernetes node group",
-			utils.ErrorDiagnosticDetail(err),
-		)
-
+		resp.Diagnostics.Append(kubernetesError("Unable to create Kubernetes node group", err)...)
 		return
 	}
 
-	data.ID = types.StringValue(utils.MarshalID(data.Cluster.ValueString(), ng.Name))
+	if apiResp.StatusCode() != http.StatusCreated {
+		resp.Diagnostics.Append(kubernetesStatusError("Unable to create Kubernetes node group", apiResp.Status(), apiResp.Body)...)
+		return
+	}
 
-	ng, err = r.client.WaitForKubernetesNodeGroupState(ctx, &request.WaitForKubernetesNodeGroupStateRequest{
-		DesiredState: upcloud.KubernetesNodeGroupStateRunning,
-		ClusterUUID:  data.Cluster.ValueString(),
-		Name:         ng.Name,
-	})
-	if err != nil {
-		resp.Diagnostics.AddError(
-			"Error while waiting for Kubernetes node group to be in running state",
-			utils.ErrorDiagnosticDetail(err),
-		)
+	data.ID = types.StringValue(utils.MarshalID(data.Cluster.ValueString(), name))
+
+	ng, diags := waitForNodeGroupRunning(ctx, r.client, clusterUUID, name)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
 		return
 	}
 
@@ -568,23 +644,29 @@ func (r *kubernetesNodeGroupResource) Read(ctx context.Context, req resource.Rea
 		return
 	}
 
-	nodeGroup, err := r.client.GetKubernetesNodeGroup(ctx, &request.GetKubernetesNodeGroupRequest{
-		ClusterUUID: cluster,
-		Name:        name,
-	})
-	if err != nil {
-		if utils.IsNotFoundError(err) {
-			resp.State.RemoveResource(ctx)
-		} else {
-			resp.Diagnostics.AddError(
-				"Unable to read Kubernetes node group details",
-				utils.ErrorDiagnosticDetail(err),
-			)
-		}
+	clusterUUID, diags := parseClusterUUID(cluster)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
 		return
 	}
 
-	resp.Diagnostics.Append(setNodeGroupValues(ctx, &data, &nodeGroup.KubernetesNodeGroup)...)
+	apiResp, err := r.client.GetKubernetesClusterNodeGroupWithResponse(ctx, clusterUUID, name)
+	if err != nil {
+		resp.Diagnostics.Append(kubernetesError("Unable to read Kubernetes node group details", err)...)
+		return
+	}
+
+	if apiResp.StatusCode() == http.StatusNotFound {
+		resp.State.RemoveResource(ctx)
+		return
+	}
+
+	if apiResp.StatusCode() != http.StatusOK || apiResp.JSON200 == nil {
+		resp.Diagnostics.Append(kubernetesStatusError("Unable to read Kubernetes node group details", apiResp.Status(), apiResp.Body)...)
+		return
+	}
+
+	resp.Diagnostics.Append(setNodeGroupValues(ctx, &data, apiResp.JSON200)...)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
 }
 
@@ -605,35 +687,33 @@ func (r *kubernetesNodeGroupResource) Update(ctx context.Context, req resource.U
 		return
 	}
 
-	apiReq := &request.ModifyKubernetesNodeGroupRequest{
-		ClusterUUID: data.Cluster.ValueString(),
-		Name:        data.Name.ValueString(),
-		NodeGroup: request.ModifyKubernetesNodeGroup{
-			Count: int(data.NodeCount.ValueInt64()),
-		},
-	}
-
-	ng, err := r.client.ModifyKubernetesNodeGroup(ctx, apiReq)
-	if err != nil {
-		resp.Diagnostics.AddError(
-			"Unable to modify Kubernetes node group",
-			utils.ErrorDiagnosticDetail(err),
-		)
+	clusterUUID, diags := parseClusterUUID(data.Cluster.ValueString())
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
 		return
 	}
 
-	data.ID = types.StringValue(utils.MarshalID(data.Cluster.ValueString(), ng.Name))
+	name := data.Name.ValueString()
+	count := int32(data.NodeCount.ValueInt64())
 
-	ng, err = r.client.WaitForKubernetesNodeGroupState(ctx, &request.WaitForKubernetesNodeGroupStateRequest{
-		DesiredState: upcloud.KubernetesNodeGroupStateRunning,
-		ClusterUUID:  data.Cluster.ValueString(),
-		Name:         ng.Name,
+	apiResp, err := r.client.ModifyKubernetesClusterNodeGroupWithResponse(ctx, clusterUUID, name, v9.ModifyKubernetesClusterNodeGroupJSONRequestBody{
+		Count: &count,
 	})
 	if err != nil {
-		resp.Diagnostics.AddError(
-			"Error while waiting for Kubernetes ng to be in running state",
-			utils.ErrorDiagnosticDetail(err),
-		)
+		resp.Diagnostics.Append(kubernetesError("Unable to modify Kubernetes node group", err)...)
+		return
+	}
+
+	if apiResp.StatusCode() >= http.StatusMultipleChoices {
+		resp.Diagnostics.Append(kubernetesStatusError("Unable to modify Kubernetes node group", apiResp.Status(), apiResp.Body)...)
+		return
+	}
+
+	data.ID = types.StringValue(utils.MarshalID(data.Cluster.ValueString(), name))
+
+	ng, diags := waitForNodeGroupRunning(ctx, r.client, clusterUUID, name)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
 		return
 	}
 
@@ -645,25 +725,35 @@ func (r *kubernetesNodeGroupResource) Delete(ctx context.Context, req resource.D
 	var data kubernetesNodeGroupModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &data)...)
 
-	if err := r.client.DeleteKubernetesNodeGroup(ctx, &request.DeleteKubernetesNodeGroupRequest{
-		ClusterUUID: data.Cluster.ValueString(),
-		Name:        data.Name.ValueString(),
-	}); err != nil {
-		resp.Diagnostics.AddError(
-			"Unable to delete Kubernetes node group",
-			utils.ErrorDiagnosticDetail(err),
-		)
+	clusterUUID, diags := parseClusterUUID(data.Cluster.ValueString())
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	name := data.Name.ValueString()
+
+	// The body of a successful response is not used, so avoid failing on parsing it.
+	apiResp, err := r.client.DeleteKubernetesClusterNodeGroup(ctx, clusterUUID, name)
+	if err != nil {
+		resp.Diagnostics.Append(kubernetesError("Unable to delete Kubernetes node group", err)...)
+	} else {
+		defer apiResp.Body.Close()
+		if apiResp.StatusCode >= http.StatusMultipleChoices {
+			body, _ := io.ReadAll(apiResp.Body)
+			resp.Diagnostics.Append(kubernetesStatusError("Unable to delete Kubernetes node group", apiResp.Status, body)...)
+		}
 	}
 
 	// wait before continuing so that all nodes are destroyed
-	resp.Diagnostics.Append(waitForNodeGroupToBeDeleted(ctx, r.client, data.Cluster.ValueString(), data.Name.ValueString())...)
+	resp.Diagnostics.Append(waitForNodeGroupToBeDeleted(ctx, r.client, clusterUUID, name)...)
 }
 
 func (r *kubernetesNodeGroupResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
 }
 
-func setNodeGroupValues(ctx context.Context, data *kubernetesNodeGroupModel, ng *upcloud.KubernetesNodeGroup) diag.Diagnostics {
+func setNodeGroupValues(ctx context.Context, data *kubernetesNodeGroupModel, ng *v9.KubernetesNodeGroupDetails) diag.Diagnostics {
 	var diags, respDiagnostics diag.Diagnostics
 
 	isImport := data.Cluster.ValueString() == ""
@@ -677,7 +767,7 @@ func setNodeGroupValues(ctx context.Context, data *kubernetesNodeGroupModel, ng 
 		)
 	}
 
-	data.AntiAffinity = types.BoolValue(ng.AntiAffinity)
+	data.AntiAffinity = types.BoolValue(valueOrZero(ng.AntiAffinity))
 	data.Cluster = types.StringValue(cluster)
 
 	// Handle custom plan
@@ -688,7 +778,7 @@ func setNodeGroupValues(ctx context.Context, data *kubernetesNodeGroupModel, ng 
 				Cores:       types.Int64Value(int64(ng.CustomPlan.Cores)),
 				Memory:      types.Int64Value(int64(ng.CustomPlan.Memory)),
 				StorageSize: types.Int64Value(int64(ng.CustomPlan.StorageSize)),
-				StorageTier: types.StringValue(string(ng.CustomPlan.StorageTier)),
+				StorageTier: types.StringValue(string(valueOrZero(ng.CustomPlan.StorageTier))),
 			})
 		}
 		data.CustomPlan, diags = types.ListValueFrom(ctx, data.CustomPlan.ElementType(ctx), customPlans)
@@ -698,10 +788,10 @@ func setNodeGroupValues(ctx context.Context, data *kubernetesNodeGroupModel, ng 
 	// Handle GPU plan
 	if isImport || !data.GPUPlan.IsNull() {
 		gpuPlans := make([]gpuPlanModel, 0)
-		if ng.GPUPlan != nil {
+		if ng.GpuPlan != nil {
 			gpuPlans = append(gpuPlans, gpuPlanModel{
-				StorageSize: types.Int64Value(int64(ng.GPUPlan.StorageSize)),
-				StorageTier: types.StringValue(string(ng.GPUPlan.StorageTier)),
+				StorageSize: types.Int64Value(int64(ng.GpuPlan.StorageSize)),
+				StorageTier: types.StringValue(string(valueOrZero(ng.GpuPlan.StorageTier))),
 			})
 		}
 		data.GPUPlan, diags = types.ListValueFrom(ctx, data.GPUPlan.ElementType(ctx), gpuPlans)
@@ -714,16 +804,29 @@ func setNodeGroupValues(ctx context.Context, data *kubernetesNodeGroupModel, ng 
 		if ng.CloudNativePlan != nil {
 			cloudNativePlans = append(cloudNativePlans, cloudNativePlanModel{
 				StorageSize: types.Int64Value(int64(ng.CloudNativePlan.StorageSize)),
-				StorageTier: types.StringValue(string(ng.CloudNativePlan.StorageTier)),
+				StorageTier: types.StringValue(string(valueOrZero(ng.CloudNativePlan.StorageTier))),
 			})
 		}
 		data.CloudNativePlan, diags = types.ListValueFrom(ctx, data.CloudNativePlan.ElementType(ctx), cloudNativePlans)
 		respDiagnostics.Append(diags...)
 	}
 
+	if isImport || !data.NodeUpdates.IsNull() {
+		nodeUpdates := make([]nodeUpdatesModel, 0)
+		if ng.NodeUpdates != nil {
+			nodeUpdates = append(nodeUpdates, nodeUpdatesModel{
+				KubernetesPatches: types.BoolValue(ng.NodeUpdates.KubernetesPatches),
+				ScheduleDow:       types.StringValue(string(ng.NodeUpdates.ScheduleDow)),
+				ScheduleTime:      types.StringValue(ng.NodeUpdates.ScheduleTime),
+			})
+		}
+		data.NodeUpdates, diags = types.ListValueFrom(ctx, data.NodeUpdates.ElementType(ctx), nodeUpdates)
+		respDiagnostics.Append(diags...)
+	}
+
 	if isImport || !data.KubeletArgs.IsNull() {
 		kubeletArgs := make([]kubeletArgModel, 0)
-		for _, arg := range ng.KubeletArgs {
+		for _, arg := range valueOrZero(ng.KubeletArgs) {
 			kubeletArgs = append(kubeletArgs, kubeletArgModel{
 				Key:   types.StringValue(arg.Key),
 				Value: types.StringValue(arg.Value),
@@ -734,7 +837,10 @@ func setNodeGroupValues(ctx context.Context, data *kubernetesNodeGroupModel, ng 
 		respDiagnostics.Append(diags...)
 	}
 
-	data.Labels, diags = types.MapValueFrom(ctx, types.StringType, utils.LabelsSliceToMap(ng.Labels))
+	labels := utils.LabelsSliceToMapFn(valueOrZero(ng.Labels), func(label v9.KubernetesLabel) (string, string) {
+		return label.Key, valueOrZero(label.Value)
+	})
+	data.Labels, diags = types.MapValueFrom(ctx, types.StringType, labels)
 	respDiagnostics.Append(diags...)
 
 	data.Name = types.StringValue(ng.Name)
@@ -749,15 +855,15 @@ func setNodeGroupValues(ctx context.Context, data *kubernetesNodeGroupModel, ng 
 	data.Plan = types.StringValue(ng.Plan)
 
 	if isImport || !data.SSHKeys.IsNull() {
-		data.SSHKeys, diags = types.SetValueFrom(ctx, types.StringType, ng.SSHKeys)
+		data.SSHKeys, diags = types.SetValueFrom(ctx, types.StringType, valueOrZero(ng.SshKeys))
 		respDiagnostics.Append(diags...)
 	}
 
-	data.StorageEncryption = types.StringValue(string(ng.StorageEncryption))
+	data.StorageEncryption = types.StringValue(string(valueOrZero(ng.StorageEncryption)))
 
 	if isImport || !data.Taint.IsNull() {
 		taints := make([]taintModel, 0)
-		for _, taint := range ng.Taints {
+		for _, taint := range valueOrZero(ng.Taints) {
 			taints = append(taints, taintModel{
 				Effect: types.StringValue(string(taint.Effect)),
 				Key:    types.StringValue(taint.Key),
@@ -769,12 +875,19 @@ func setNodeGroupValues(ctx context.Context, data *kubernetesNodeGroupModel, ng 
 		respDiagnostics.Append(diags...)
 	}
 
-	data.UtilityNetworkAccess = types.BoolValue(ng.UtilityNetworkAccess)
+	data.UtilityNetworkAccess = types.BoolValue(valueOrZero(ng.UtilityNetworkAccess))
 
 	return respDiagnostics
 }
 
-func buildCustomPlan(ctx context.Context, dataCustomPlans types.List) (*upcloud.KubernetesNodeGroupCustomPlan, diag.Diagnostics) {
+func valueOrZero[T any](p *T) (v T) {
+	if p != nil {
+		v = *p
+	}
+	return v
+}
+
+func buildCustomPlan(ctx context.Context, dataCustomPlans types.List) (*v9.KubernetesNodeGroupCustomPlan, diag.Diagnostics) {
 	var planCustomPlans []customPlanModel
 	respDiagnostics := dataCustomPlans.ElementsAs(ctx, &planCustomPlans, false)
 
@@ -782,35 +895,17 @@ func buildCustomPlan(ctx context.Context, dataCustomPlans types.List) (*upcloud.
 		return nil, respDiagnostics
 	}
 
-	customPlans := make([]upcloud.KubernetesNodeGroupCustomPlan, 0)
-	for _, plan := range planCustomPlans {
-		customPlan := upcloud.KubernetesNodeGroupCustomPlan{}
+	plan := planCustomPlans[0]
 
-		// Cores and Memory are only set for custom plans, not for GPU or Cloud Native plans
-		if !plan.Cores.IsNull() && !plan.Cores.IsUnknown() {
-			customPlan.Cores = int(plan.Cores.ValueInt64())
-		}
-		if !plan.Memory.IsNull() && !plan.Memory.IsUnknown() {
-			customPlan.Memory = int(plan.Memory.ValueInt64())
-		}
-
-		// StorageSize is optional for GPU and Cloud Native plans
-		if !plan.StorageSize.IsNull() && !plan.StorageSize.IsUnknown() {
-			customPlan.StorageSize = int(plan.StorageSize.ValueInt64())
-		}
-
-		// StorageTier is optional for all plan types
-		if !plan.StorageTier.IsNull() && !plan.StorageTier.IsUnknown() {
-			customPlan.StorageTier = upcloud.StorageTier(plan.StorageTier.ValueString())
-		}
-
-		customPlans = append(customPlans, customPlan)
-	}
-
-	return &customPlans[0], respDiagnostics
+	return &v9.KubernetesNodeGroupCustomPlan{
+		Cores:       int32(plan.Cores.ValueInt64()),
+		Memory:      int32(plan.Memory.ValueInt64()),
+		StorageSize: int32(plan.StorageSize.ValueInt64()),
+		StorageTier: buildStorageTier(plan.StorageTier),
+	}, respDiagnostics
 }
 
-func buildGPUPlan(ctx context.Context, dataGPUPlans types.List) (*upcloud.KubernetesNodeGroupGPUPlan, diag.Diagnostics) {
+func buildGPUPlan(ctx context.Context, dataGPUPlans types.List) (*v9.KubernetesNodeGroupGPUPlan, diag.Diagnostics) {
 	var planGPUPlans []gpuPlanModel
 	respDiagnostics := dataGPUPlans.ElementsAs(ctx, &planGPUPlans, false)
 
@@ -818,26 +913,16 @@ func buildGPUPlan(ctx context.Context, dataGPUPlans types.List) (*upcloud.Kubern
 		return nil, respDiagnostics
 	}
 
-	gpuPlans := make([]upcloud.KubernetesNodeGroupGPUPlan, 0)
-	for _, plan := range planGPUPlans {
-		gpuPlan := upcloud.KubernetesNodeGroupGPUPlan{}
+	plan := planGPUPlans[0]
 
-		// For GPU plans, only storage configuration is allowed
-		if !plan.StorageSize.IsNull() && !plan.StorageSize.IsUnknown() {
-			gpuPlan.StorageSize = int(plan.StorageSize.ValueInt64())
-		}
-
-		if !plan.StorageTier.IsNull() && !plan.StorageTier.IsUnknown() {
-			gpuPlan.StorageTier = upcloud.StorageTier(plan.StorageTier.ValueString())
-		}
-
-		gpuPlans = append(gpuPlans, gpuPlan)
-	}
-
-	return &gpuPlans[0], respDiagnostics
+	// For GPU plans, only storage configuration is allowed
+	return &v9.KubernetesNodeGroupGPUPlan{
+		StorageSize: int32(plan.StorageSize.ValueInt64()),
+		StorageTier: buildStorageTier(plan.StorageTier),
+	}, respDiagnostics
 }
 
-func buildCloudNativePlan(ctx context.Context, dataCloudNativePlans types.List) (*upcloud.KubernetesNodeGroupCloudNativePlan, diag.Diagnostics) {
+func buildCloudNativePlan(ctx context.Context, dataCloudNativePlans types.List) (*v9.KubernetesNodeGroupCloudNativePlan, diag.Diagnostics) {
 	var planCloudNativePlans []cloudNativePlanModel
 	respDiagnostics := dataCloudNativePlans.ElementsAs(ctx, &planCloudNativePlans, false)
 
@@ -845,32 +930,47 @@ func buildCloudNativePlan(ctx context.Context, dataCloudNativePlans types.List) 
 		return nil, respDiagnostics
 	}
 
-	cloudNativePlans := make([]upcloud.KubernetesNodeGroupCloudNativePlan, 0)
-	for _, plan := range planCloudNativePlans {
-		cloudNativePlan := upcloud.KubernetesNodeGroupCloudNativePlan{}
+	plan := planCloudNativePlans[0]
 
-		// For Cloud Native plans, only storage configuration is allowed
-		if !plan.StorageSize.IsNull() && !plan.StorageSize.IsUnknown() {
-			cloudNativePlan.StorageSize = int(plan.StorageSize.ValueInt64())
-		}
-
-		if !plan.StorageTier.IsNull() && !plan.StorageTier.IsUnknown() {
-			cloudNativePlan.StorageTier = upcloud.StorageTier(plan.StorageTier.ValueString())
-		}
-
-		cloudNativePlans = append(cloudNativePlans, cloudNativePlan)
-	}
-
-	return &cloudNativePlans[0], respDiagnostics
+	// For Cloud Native plans, only storage configuration is allowed
+	return &v9.KubernetesNodeGroupCloudNativePlan{
+		StorageSize: int32(plan.StorageSize.ValueInt64()),
+		StorageTier: buildStorageTier(plan.StorageTier),
+	}, respDiagnostics
 }
 
-func buildKubeletArgs(ctx context.Context, dataKubeletArgs types.Set) ([]upcloud.KubernetesKubeletArg, diag.Diagnostics) {
+func buildStorageTier(value types.String) *v9.KubernetesStorageTier {
+	if value.ValueString() == "" {
+		return nil
+	}
+	tier := v9.KubernetesStorageTier(value.ValueString())
+	return &tier
+}
+
+func buildNodeUpdates(ctx context.Context, dataNodeUpdates types.List) (*v9.KubernetesNodeUpdates, diag.Diagnostics) {
+	var planNodeUpdates []nodeUpdatesModel
+	respDiagnostics := dataNodeUpdates.ElementsAs(ctx, &planNodeUpdates, false)
+
+	if len(planNodeUpdates) == 0 {
+		return nil, respDiagnostics
+	}
+
+	nodeUpdates := planNodeUpdates[0]
+
+	return &v9.KubernetesNodeUpdates{
+		KubernetesPatches: nodeUpdates.KubernetesPatches.ValueBool(),
+		ScheduleDow:       v9.KubernetesNodeUpdatesScheduleDow(nodeUpdates.ScheduleDow.ValueString()),
+		ScheduleTime:      nodeUpdates.ScheduleTime.ValueString(),
+	}, respDiagnostics
+}
+
+func buildKubeletArgs(ctx context.Context, dataKubeletArgs types.Set) ([]v9.KubernetesKubeletArg, diag.Diagnostics) {
 	var planKubeletArgs []kubeletArgModel
 	respDiagnostics := dataKubeletArgs.ElementsAs(ctx, &planKubeletArgs, false)
-	kubeletArgs := make([]upcloud.KubernetesKubeletArg, 0)
+	kubeletArgs := make([]v9.KubernetesKubeletArg, 0)
 
 	for _, kubeletArg := range planKubeletArgs {
-		kubeletArgs = append(kubeletArgs, upcloud.KubernetesKubeletArg{
+		kubeletArgs = append(kubeletArgs, v9.KubernetesKubeletArg{
 			Key:   kubeletArg.Key.ValueString(),
 			Value: kubeletArg.Value.ValueString(),
 		})
@@ -879,14 +979,14 @@ func buildKubeletArgs(ctx context.Context, dataKubeletArgs types.Set) ([]upcloud
 	return kubeletArgs, respDiagnostics
 }
 
-func buildTaints(ctx context.Context, dataTaints types.Set) ([]upcloud.KubernetesTaint, diag.Diagnostics) {
+func buildTaints(ctx context.Context, dataTaints types.Set) ([]v9.KubernetesTaint, diag.Diagnostics) {
 	var planTaints []taintModel
 	respDiagnostics := dataTaints.ElementsAs(ctx, &planTaints, false)
-	taints := make([]upcloud.KubernetesTaint, 0)
+	taints := make([]v9.KubernetesTaint, 0)
 
 	for _, taint := range planTaints {
-		taints = append(taints, upcloud.KubernetesTaint{
-			Effect: upcloud.KubernetesClusterTaintEffect(taint.Effect.ValueString()),
+		taints = append(taints, v9.KubernetesTaint{
+			Effect: v9.KubernetesEffect(taint.Effect.ValueString()),
 			Key:    taint.Key.ValueString(),
 			Value:  taint.Value.ValueString(),
 		})
@@ -895,19 +995,73 @@ func buildTaints(ctx context.Context, dataTaints types.Set) ([]upcloud.Kubernete
 	return taints, respDiagnostics
 }
 
-func getNodeGroupDeleted(ctx context.Context, svc *service.Service, id ...string) (map[string]interface{}, error) {
-	c, err := svc.GetKubernetesNodeGroup(ctx, &request.GetKubernetesNodeGroupRequest{
-		ClusterUUID: id[0],
-		Name:        id[1],
-	})
-
-	return map[string]interface{}{"resource": "node-group", "name": c.Name, "state": c.State}, err
+// nonEmptyPointer returns nil for empty slices so that they are omitted from the request body.
+func nonEmptyPointer[T any](s []T) *[]T {
+	if len(s) == 0 {
+		return nil
+	}
+	return &s
 }
 
-func waitForNodeGroupToBeDeleted(ctx context.Context, svc *service.Service, clusterUUID, name string) (diags diag.Diagnostics) {
-	err := utils.WaitForResourceToBeDeleted(ctx, svc, getNodeGroupDeleted, clusterUUID, name)
-	if err != nil {
-		diags.AddError("Error waiting for node group to be deleted", err.Error())
+func waitForNodeGroupRunning(ctx context.Context, client *v9.ClientWithResponses, clusterUUID uuid.UUID, name string) (*v9.KubernetesNodeGroupDetails, diag.Diagnostics) {
+	const summary = "Error while waiting for Kubernetes node group to be in running state"
+
+	serverErrors := 0
+	for attempt := 0; ; attempt++ {
+		apiResp, err := client.GetKubernetesClusterNodeGroupWithResponse(ctx, clusterUUID, name)
+		if err != nil {
+			return nil, kubernetesError(summary, err)
+		}
+
+		switch status := apiResp.StatusCode(); {
+		case status == http.StatusOK && apiResp.JSON200 != nil:
+			serverErrors = 0
+			if state := apiResp.JSON200.State; state != nil && *state == v9.KubernetesNodeGroupStateRunning {
+				return apiResp.JSON200, nil
+			}
+		// Ignore first 404 responses to avoid errors caused by possible false NOT_FOUND responses right after creation.
+		case status == http.StatusNotFound && attempt < nodeGroupMaxRetries:
+		case status >= http.StatusInternalServerError && serverErrors < nodeGroupMaxRetries:
+			serverErrors++
+		default:
+			return nil, kubernetesStatusError(summary, apiResp.Status(), apiResp.Body)
+		}
+
+		select {
+		case <-ctx.Done():
+			return nil, kubernetesError(summary, ctx.Err())
+		case <-time.After(nodeGroupPollInterval):
+		}
 	}
-	return diags
+}
+
+func waitForNodeGroupToBeDeleted(ctx context.Context, client *v9.ClientWithResponses, clusterUUID uuid.UUID, name string) diag.Diagnostics {
+	const summary = "Error waiting for node group to be deleted"
+
+	for {
+		apiResp, err := client.GetKubernetesClusterNodeGroupWithResponse(ctx, clusterUUID, name)
+		if err != nil {
+			return kubernetesError(summary, err)
+		}
+
+		if apiResp.StatusCode() == http.StatusNotFound {
+			return nil
+		}
+
+		if apiResp.StatusCode() != http.StatusOK || apiResp.JSON200 == nil {
+			return kubernetesStatusError(summary, apiResp.Status(), apiResp.Body)
+		}
+
+		details := map[string]any{"resource": "node-group", "name": name}
+		if state := apiResp.JSON200.State; state != nil {
+			details["state"] = *state
+		}
+		tflog.Info(ctx, "waiting for resource to be deleted", details)
+
+		select {
+		case <-ctx.Done():
+			return kubernetesError(summary, ctx.Err())
+		case <-time.After(nodeGroupPollInterval):
+		}
+	}
 }

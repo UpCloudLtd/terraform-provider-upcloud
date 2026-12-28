@@ -197,10 +197,10 @@ func (m *kubernetesKubeconfigModel) fetch(ctx context.Context, client *v9.Client
 func fetchClusterKubeconfig(ctx context.Context, client *v9.ClientWithResponses, clusterUUID uuid.UUID) (string, diag.Diagnostics) {
 	apiResp, err := client.GetKubernetesClusterKubeconfigWithResponse(ctx, clusterUUID)
 	if err != nil {
-		return "", clusterAuthenticationError("Unable to read cluster kubeconfig", err)
+		return "", kubernetesError("Unable to read cluster kubeconfig", err)
 	}
 	if apiResp.StatusCode() != http.StatusOK || apiResp.JSON200 == nil {
-		return "", clusterAuthenticationStatusError("Unable to read cluster kubeconfig", apiResp.Status(), apiResp.Body)
+		return "", kubernetesStatusError("Unable to read cluster kubeconfig", apiResp.Status(), apiResp.Body)
 	}
 	return apiResp.JSON200.Kubeconfig, nil
 }
@@ -214,10 +214,10 @@ func (m *kubernetesKubeconfigModel) fetchOIDCKubeconfig(ctx context.Context, cli
 
 	apiResp, err := client.GetKubernetesClusterOIDCKubeconfigWithResponse(ctx, clusterUUID, m.Authentication.ValueString(), params)
 	if err != nil {
-		return "", clusterAuthenticationError("Unable to read cluster kubeconfig", err)
+		return "", kubernetesError("Unable to read cluster kubeconfig", err)
 	}
 	if apiResp.StatusCode() != http.StatusOK || apiResp.JSON200 == nil {
-		return "", clusterAuthenticationStatusError("Unable to read cluster kubeconfig", apiResp.Status(), apiResp.Body)
+		return "", kubernetesStatusError("Unable to read cluster kubeconfig", apiResp.Status(), apiResp.Body)
 	}
 	return apiResp.JSON200.Kubeconfig, nil
 }

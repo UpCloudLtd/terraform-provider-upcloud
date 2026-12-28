@@ -50,6 +50,13 @@ resource "upcloud_kubernetes_node_group" "group" {
     managedBy = "terraform"
   }
 
+  # Install package updates, including Kubernetes patch updates, on Sundays at 03:00 UTC
+  node_updates {
+    kubernetes_patches = true
+    schedule_dow       = "Sunday"
+    schedule_time      = "03:00"
+  }
+
   taint {
     effect = "NoExecute"
     key    = "taintKey"
@@ -111,6 +118,7 @@ resource "upcloud_kubernetes_node_group" "group_cloud_native" {
 - `kubelet_args` (Block Set) Additional arguments for kubelet for the nodes in this group. Configure the arguments without leading `--`. The API will prefix the arguments with `--` when preparing kubelet call.
 
     Note that these arguments will be passed directly to kubelet CLI on each worker node without any validation. Passing invalid arguments can break your whole cluster. Be extra careful when adding kubelet args. (see [below for nested schema](#nestedblock--kubelet_args))
+- `node_updates` (Block List) Schedule for periodic package updates on the nodes of this group. Changing this block replaces the node group. (see [below for nested schema](#nestedblock--node_updates))
 - `taint` (Block Set) Taints for the nodes in this group. (see [below for nested schema](#nestedblock--taint))
 
 ### Read-Only
@@ -156,6 +164,19 @@ Required Attributes:
 
 - `key` (String) Kubelet argument key.
 - `value` (String) Kubelet argument value.
+
+
+<a id="nestedblock--node_updates"></a>
+### Nested Schema for `node_updates`
+
+Required Attributes:
+
+- `schedule_dow` (String) The day of the week on which updates are performed. Valid values are `Monday`, `Tuesday`, `Wednesday`, `Thursday`, `Friday`, `Saturday`, `Sunday`, and `daily`.
+- `schedule_time` (String) The time at which updates are applied, in UTC and `HH:MM` format, e.g. `06:00`.
+
+Optional Attributes:
+
+- `kubernetes_patches` (Boolean) If set to true, updates include Kubernetes package patch updates (kubeadm, kubectl, kubelet).
 
 
 <a id="nestedblock--taint"></a>

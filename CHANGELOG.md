@@ -10,6 +10,7 @@ See updating [Changelog example here](https://keepachangelog.com/en/1.0.0/)
 - `upcloud_managed_database_integration_endpoint`: new resource for managing integration endpoints (`logs`, `prometheus` and `rsyslog`) of managed databases.
 - `upcloud_managed_database_integration`: new resource for managing integrations between a managed database and an integration endpoint, for example, for exposing database metrics to Prometheus.
 - `upcloud_managed_database_components`: new data source for reading the components of a managed database service.
+- `upcloud_kubernetes_node_group`: add `node_updates` block for scheduling periodic package updates on the nodes of the group. The schedule can only be set when creating a node group, so changing the block replaces the node group.
 
 ### Fixed
 
