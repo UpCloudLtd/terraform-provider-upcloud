@@ -30,7 +30,7 @@ resource "upcloud_managed_database_integration" "metrics" {
 # Read the components of the service. The data source depends on the integration so
 # that the `prometheus` component is available when the components are read.
 data "upcloud_managed_database_components" "example" {
-  service = upcloud_managed_database_postgresql.example.id
+  id = upcloud_managed_database_postgresql.example.id
 
   depends_on = [upcloud_managed_database_integration.metrics]
 }

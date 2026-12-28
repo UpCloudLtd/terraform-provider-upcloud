@@ -29,7 +29,6 @@ type componentsDataSource struct {
 
 type componentsDataSourceModel struct {
 	ID         types.String             `tfsdk:"id"`
-	Service    types.String             `tfsdk:"service"`
 	Components []databaseComponentModel `tfsdk:"components"`
 }
 
@@ -46,10 +45,6 @@ func (d *componentsDataSource) Schema(_ context.Context, _ datasource.SchemaRequ
 		MarkdownDescription: "Returns the components of a managed database service. Components describe how to connect to the service, for example, the host and port of the `prometheus` component that is available when the service has a `prometheus` integration.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
-				Description: "UUID of the managed database service.",
-				Computed:    true,
-			},
-			"service": schema.StringAttribute{
 				Description: "UUID of the managed database service.",
 				Required:    true,
 			},
@@ -92,9 +87,9 @@ func (d *componentsDataSource) Read(ctx context.Context, req datasource.ReadRequ
 		return
 	}
 
-	serviceUUID, err := uuid.Parse(data.Service.ValueString())
+	serviceUUID, err := uuid.Parse(data.ID.ValueString())
 	if err != nil {
-		resp.Diagnostics.AddAttributeError(path.Root("service"), "Unable to parse database service UUID", utils.ErrorDiagnosticDetail(err))
+		resp.Diagnostics.AddAttributeError(path.Root("id"), "Unable to parse database service UUID", utils.ErrorDiagnosticDetail(err))
 		return
 	}
 
@@ -109,7 +104,6 @@ func (d *componentsDataSource) Read(ctx context.Context, req datasource.ReadRequ
 		return
 	}
 
-	data.ID = types.StringValue(serviceUUID.String())
 	data.Components = databaseComponentModels(apiResp.JSON200.Components)
 	if data.Components == nil {
 		data.Components = []databaseComponentModel{}

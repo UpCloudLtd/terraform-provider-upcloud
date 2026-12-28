@@ -372,6 +372,7 @@ func (m *integrationEndpointModel) setComputedProperties(props map[string]any) (
 	if m.RsyslogProperties.MaxMessageSize.IsUnknown() {
 		size, ok := propInt64(props, "max_message_size")
 		if !ok {
+			m.RsyslogProperties.MaxMessageSize = types.Int64Null()
 			diags.AddError("Unable to read integration endpoint", "The API response does not contain max_message_size.")
 			return
 		}

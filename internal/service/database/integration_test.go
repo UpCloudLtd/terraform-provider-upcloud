@@ -2,10 +2,14 @@ package database
 
 import (
 	"context"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	v9 "github.com/UpCloudLtd/upcloud-go-api/v9/pkg/upcloud"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
@@ -107,6 +111,95 @@ func TestRsyslogPropertiesToAPI(t *testing.T) {
 
 	// Unknown computed values and unset optional values are not sent.
 	assert.Equal(t, map[string]any{"server": "syslog.example.com", "port": int64(514), "format": "rfc5424", "tls": false}, props.toAPI())
+}
+
+func TestRsyslogEndpointComputedValues(t *testing.T) {
+	t.Parallel()
+
+	const id = "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"
+
+	tests := []struct {
+		name, properties string
+		sd, logline      types.String
+		maxMessageSize   types.Int64
+		wantError        bool
+	}{
+		{
+			"returned by API", `{"max_message_size": 8192, "sd": "data", "logline": "tmpl"}`,
+			types.StringValue("data"), types.StringValue("tmpl"), types.Int64Value(8192), false,
+		},
+		{
+			"sd and logline not set", `{"max_message_size": 8192, "sd": ""}`,
+			types.StringNull(), types.StringNull(), types.Int64Value(8192), false,
+		},
+		{
+			"missing max_message_size", `{}`,
+			types.StringNull(), types.StringNull(), types.Int64Null(), true,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				if req.Method == http.MethodPost {
+					w.WriteHeader(http.StatusCreated)
+				}
+				fmt.Fprintf(w, `{"uuid": %q, "name": "syslog", "type": "rsyslog", "properties": %s}`, id, tt.properties)
+			}))
+			defer server.Close()
+
+			ctx := context.Background()
+			client, err := v9.NewClientWithResponses(server.URL)
+			require.NoError(t, err)
+			r := &integrationEndpointResource{client: client}
+
+			var schemaResp resource.SchemaResponse
+			r.Schema(ctx, resource.SchemaRequest{}, &schemaResp)
+			empty := tftypes.NewValue(schemaResp.Schema.Type().TerraformType(ctx), nil)
+
+			planned := func(id types.String) tfsdk.Plan {
+				plan := tfsdk.Plan{Schema: schemaResp.Schema, Raw: empty}
+				require.False(t, plan.Set(ctx, &integrationEndpointModel{
+					ID:   id,
+					Name: types.StringValue("syslog"),
+					Type: types.StringValue("rsyslog"),
+					RsyslogProperties: &rsyslogPropertiesModel{
+						Server:         types.StringValue("syslog.example.com"),
+						Port:           types.Int64Value(514),
+						Format:         types.StringValue("rfc5424"),
+						TLS:            types.BoolValue(false),
+						MaxMessageSize: types.Int64Unknown(),
+						SD:             types.StringUnknown(),
+						Logline:        types.StringUnknown(),
+					},
+				}).HasError())
+				return plan
+			}
+
+			check := func(diags diag.Diagnostics, state tfsdk.State) {
+				assert.Equal(t, tt.wantError, diags.HasError(), diags)
+				assert.True(t, state.Raw.IsFullyKnown())
+
+				var data integrationEndpointModel
+				require.False(t, state.Get(ctx, &data).HasError())
+				assert.Equal(t, id, data.ID.ValueString())
+				assert.Equal(t, tt.sd, data.RsyslogProperties.SD)
+				assert.Equal(t, tt.logline, data.RsyslogProperties.Logline)
+				assert.Equal(t, tt.maxMessageSize, data.RsyslogProperties.MaxMessageSize)
+			}
+
+			createResp := &resource.CreateResponse{State: tfsdk.State{Schema: schemaResp.Schema, Raw: empty}}
+			r.Create(ctx, resource.CreateRequest{Plan: planned(types.StringUnknown())}, createResp)
+			check(createResp.Diagnostics, createResp.State)
+
+			updateResp := &resource.UpdateResponse{State: tfsdk.State{Schema: schemaResp.Schema, Raw: empty}}
+			r.Update(ctx, resource.UpdateRequest{Plan: planned(types.StringValue(id))}, updateResp)
+			check(updateResp.Diagnostics, updateResp.State)
+		})
+	}
 }
 
 func TestRsyslogFromAPI(t *testing.T) {

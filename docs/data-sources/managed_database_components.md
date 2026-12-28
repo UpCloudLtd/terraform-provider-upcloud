@@ -45,7 +45,7 @@ resource "upcloud_managed_database_integration" "metrics" {
 # Read the components of the service. The data source depends on the integration so
 # that the `prometheus` component is available when the components are read.
 data "upcloud_managed_database_components" "example" {
-  service = upcloud_managed_database_postgresql.example.id
+  id = upcloud_managed_database_postgresql.example.id
 
   depends_on = [upcloud_managed_database_integration.metrics]
 }
@@ -60,12 +60,11 @@ output "prometheus_host" {
 
 ### Required Attributes
 
-- `service` (String) UUID of the managed database service.
+- `id` (String) UUID of the managed database service.
 
 ### Read-Only
 
 - `components` (Attributes List) Service component information. (see [below for nested schema](#nestedatt--components))
-- `id` (String) UUID of the managed database service.
 
 <a id="nestedatt--components"></a>
 ### Nested Schema for `components`
