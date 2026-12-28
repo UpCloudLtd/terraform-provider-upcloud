@@ -101,10 +101,12 @@ func TestRsyslogPropertiesToAPI(t *testing.T) {
 		Format:         types.StringValue("rfc5424"),
 		TLS:            types.BoolValue(false),
 		MaxMessageSize: types.Int64Unknown(),
+		SD:             types.StringUnknown(),
+		Logline:        types.StringUnknown(),
 	}
 
-	// Unknown computed values and unset optional values are not sent. Empty sd is sent for rfc5424 to clear removed values.
-	assert.Equal(t, map[string]any{"server": "syslog.example.com", "port": int64(514), "format": "rfc5424", "tls": false, "sd": ""}, props.toAPI())
+	// Unknown computed values and unset optional values are not sent.
+	assert.Equal(t, map[string]any{"server": "syslog.example.com", "port": int64(514), "format": "rfc5424", "tls": false}, props.toAPI())
 }
 
 func TestRsyslogFromAPI(t *testing.T) {

@@ -161,12 +161,20 @@ func (r *integrationEndpointResource) Schema(_ context.Context, _ resource.Schem
 						},
 					},
 					"sd": schema.StringAttribute{
-						MarkdownDescription: "Structured data block for the message. Can be used only if `format` is `rfc5424`.",
+						MarkdownDescription: "Structured data block for the message. Can be used only if `format` is `rfc5424`. If not set, the value in the API is kept. Set to an empty string to clear the value.",
 						Optional:            true,
+						Computed:            true,
+						PlanModifiers: []planmodifier.String{
+							stringplanmodifier.UseStateForUnknown(),
+						},
 					},
 					"logline": schema.StringAttribute{
-						MarkdownDescription: "Template of the message. Required if `format` is `custom`.",
+						MarkdownDescription: "Template of the message. Required if `format` is `custom`. If not set, the value in the API is kept.",
 						Optional:            true,
+						Computed:            true,
+						PlanModifiers: []planmodifier.String{
+							stringplanmodifier.UseStateForUnknown(),
+						},
 					},
 					"ca": schema.StringAttribute{
 						Description: "CA certificate in PEM format. Can be used only if `tls` is `true`. Removing the value forces replacement of the endpoint.",
@@ -287,10 +295,6 @@ func (p rsyslogPropertiesModel) toAPI() map[string]any {
 	setString(props, "format", p.Format)
 	setInt64(props, "max_message_size", p.MaxMessageSize)
 	setString(props, "sd", p.SD)
-	if p.SD.IsNull() && p.Format.ValueString() == "rfc5424" {
-		// Same as the UpCloud control panel: send empty sd to clear the value when it is removed from the configuration.
-		props["sd"] = ""
-	}
 	setString(props, "logline", p.Logline)
 	setString(props, "ca", p.CA)
 	setString(props, "cert", p.Cert)
@@ -355,7 +359,17 @@ func (m integrationEndpointModel) propertiesToAPI() map[string]any {
 
 // setComputedProperties sets the computed values that are unknown in the plan from the API response.
 func (m *integrationEndpointModel) setComputedProperties(props map[string]any) (diags diag.Diagnostics) {
-	if m.RsyslogProperties != nil && m.RsyslogProperties.MaxMessageSize.IsUnknown() {
+	if m.RsyslogProperties == nil {
+		return
+	}
+
+	if m.RsyslogProperties.SD.IsUnknown() {
+		m.RsyslogProperties.SD = optionalString(props, "sd", types.StringNull())
+	}
+	if m.RsyslogProperties.Logline.IsUnknown() {
+		m.RsyslogProperties.Logline = optionalString(props, "logline", types.StringNull())
+	}
+	if m.RsyslogProperties.MaxMessageSize.IsUnknown() {
 		size, ok := propInt64(props, "max_message_size")
 		if !ok {
 			diags.AddError("Unable to read integration endpoint", "The API response does not contain max_message_size.")
