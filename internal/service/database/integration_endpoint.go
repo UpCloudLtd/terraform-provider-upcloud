@@ -235,43 +235,40 @@ func requiresReplaceIfRemoved() planmodifier.String {
 }
 
 func (r *integrationEndpointResource) ValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
-	var endpointType types.String
-	var rsyslog, prometheus types.Object
-	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("type"), &endpointType)...)
-	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("rsyslog_properties"), &rsyslog)...)
-	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("prometheus_properties"), &prometheus)...)
+	var data integrationEndpointModel
+	resp.Diagnostics.Append(req.Config.Get(ctx, &data)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 
-	if !endpointType.IsNull() && !endpointType.IsUnknown() {
+	if !data.Type.IsNull() && !data.Type.IsUnknown() {
 		for _, p := range []struct {
 			endpointType string
 			attr         string
 			value        types.Object
 		}{
-			{endpointTypeRsyslog, "rsyslog_properties", rsyslog},
-			{endpointTypePrometheus, "prometheus_properties", prometheus},
+			{endpointTypeRsyslog, "rsyslog_properties", data.RsyslogProperties},
+			{endpointTypePrometheus, "prometheus_properties", data.PrometheusProperties},
 		} {
 			if p.value.IsUnknown() {
 				continue
 			}
 
 			switch {
-			case p.endpointType == endpointType.ValueString() && p.value.IsNull():
+			case p.endpointType == data.Type.ValueString() && p.value.IsNull():
 				resp.Diagnostics.AddAttributeError(path.Root(p.attr), "Missing properties", fmt.Sprintf("`%s` is required when `type` is `%s`.", p.attr, p.endpointType))
-			case p.endpointType != endpointType.ValueString() && !p.value.IsNull():
+			case p.endpointType != data.Type.ValueString() && !p.value.IsNull():
 				resp.Diagnostics.AddAttributeError(path.Root(p.attr), "Unexpected properties", fmt.Sprintf("`%s` can be used only when `type` is `%s`.", p.attr, p.endpointType))
 			}
 		}
 	}
 
-	if rsyslog.IsNull() || rsyslog.IsUnknown() {
+	if data.RsyslogProperties.IsNull() || data.RsyslogProperties.IsUnknown() {
 		return
 	}
 
 	var props rsyslogPropertiesModel
-	diags := rsyslog.As(ctx, &props, basetypes.ObjectAsOptions{})
+	diags := data.RsyslogProperties.As(ctx, &props, basetypes.ObjectAsOptions{})
 	resp.Diagnostics.Append(diags...)
 	if diags.HasError() {
 		return

@@ -128,19 +128,17 @@ func (r *integrationResource) Schema(_ context.Context, _ resource.SchemaRequest
 }
 
 func (r *integrationResource) ValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
-	var integrationType types.String
-	var logs types.Object
-	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("type"), &integrationType)...)
-	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("logs_properties"), &logs)...)
-	if resp.Diagnostics.HasError() || integrationType.IsNull() || integrationType.IsUnknown() || logs.IsUnknown() {
+	var data integrationModel
+	resp.Diagnostics.Append(req.Config.Get(ctx, &data)...)
+	if resp.Diagnostics.HasError() || data.Type.IsNull() || data.Type.IsUnknown() || data.LogsProperties.IsUnknown() {
 		return
 	}
 
-	isLogs := integrationType.ValueString() == integrationTypeLogs
+	isLogs := data.Type.ValueString() == integrationTypeLogs
 	switch {
-	case isLogs && logs.IsNull():
+	case isLogs && data.LogsProperties.IsNull():
 		resp.Diagnostics.AddAttributeError(path.Root("logs_properties"), "Missing properties", "`logs_properties` is required when `type` is `logs`.")
-	case !isLogs && !logs.IsNull():
+	case !isLogs && !data.LogsProperties.IsNull():
 		resp.Diagnostics.AddAttributeError(path.Root("logs_properties"), "Unexpected properties", "`logs_properties` can be used only when `type` is `logs`.")
 	}
 }
