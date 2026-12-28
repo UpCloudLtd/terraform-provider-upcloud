@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	v9 "github.com/UpCloudLtd/upcloud-go-api/v9/pkg/upcloud"
+	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -15,6 +16,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/hashicorp/terraform-plugin-framework/types/basetypes"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -161,20 +163,24 @@ func TestRsyslogEndpointComputedValues(t *testing.T) {
 			empty := tftypes.NewValue(schemaResp.Schema.Type().TerraformType(ctx), nil)
 
 			planned := func(id types.String) tfsdk.Plan {
+				rsyslog, diags := types.ObjectValueFrom(ctx, rsyslogPropertiesAttrTypes, rsyslogPropertiesModel{
+					Server:         types.StringValue("syslog.example.com"),
+					Port:           types.Int64Value(514),
+					Format:         types.StringValue("rfc5424"),
+					TLS:            types.BoolValue(false),
+					MaxMessageSize: types.Int64Unknown(),
+					SD:             types.StringUnknown(),
+					Logline:        types.StringUnknown(),
+				})
+				require.False(t, diags.HasError())
+
 				plan := tfsdk.Plan{Schema: schemaResp.Schema, Raw: empty}
 				require.False(t, plan.Set(ctx, &integrationEndpointModel{
-					ID:   id,
-					Name: types.StringValue("syslog"),
-					Type: types.StringValue("rsyslog"),
-					RsyslogProperties: &rsyslogPropertiesModel{
-						Server:         types.StringValue("syslog.example.com"),
-						Port:           types.Int64Value(514),
-						Format:         types.StringValue("rfc5424"),
-						TLS:            types.BoolValue(false),
-						MaxMessageSize: types.Int64Unknown(),
-						SD:             types.StringUnknown(),
-						Logline:        types.StringUnknown(),
-					},
+					ID:                   id,
+					Name:                 types.StringValue("syslog"),
+					Type:                 types.StringValue("rsyslog"),
+					RsyslogProperties:    rsyslog,
+					PrometheusProperties: types.ObjectNull(prometheusPropertiesAttrTypes),
 				}).HasError())
 				return plan
 			}
@@ -185,10 +191,12 @@ func TestRsyslogEndpointComputedValues(t *testing.T) {
 
 				var data integrationEndpointModel
 				require.False(t, state.Get(ctx, &data).HasError())
+				var rsyslog rsyslogPropertiesModel
+				require.False(t, data.RsyslogProperties.As(ctx, &rsyslog, basetypes.ObjectAsOptions{}).HasError())
 				assert.Equal(t, id, data.ID.ValueString())
-				assert.Equal(t, tt.sd, data.RsyslogProperties.SD)
-				assert.Equal(t, tt.logline, data.RsyslogProperties.Logline)
-				assert.Equal(t, tt.maxMessageSize, data.RsyslogProperties.MaxMessageSize)
+				assert.Equal(t, tt.sd, rsyslog.SD)
+				assert.Equal(t, tt.logline, rsyslog.Logline)
+				assert.Equal(t, tt.maxMessageSize, rsyslog.MaxMessageSize)
 			}
 
 			createResp := &resource.CreateResponse{State: tfsdk.State{Schema: schemaResp.Schema, Raw: empty}}
@@ -202,6 +210,72 @@ func TestRsyslogEndpointComputedValues(t *testing.T) {
 	}
 }
 
+// Reading a state that only has an ID, as after an import, sets the properties objects.
+func TestIntegrationReadAfterImport(t *testing.T) {
+	t.Parallel()
+
+	const id = "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"
+
+	tests := []struct {
+		name, id, response, attribute string
+		resource                      resource.Resource
+		want                          map[string]attr.Value
+	}{
+		{
+			"rsyslog endpoint", id, `{"type": "rsyslog", "properties": {"server": "syslog.example.com"}}`, "rsyslog_properties",
+			&integrationEndpointResource{},
+			map[string]attr.Value{"server": types.StringValue("syslog.example.com"), "port": types.Int64Null()},
+		},
+		{
+			"prometheus endpoint", id, `{"type": "prometheus", "properties": {"basic_auth_username": "scraper"}}`, "prometheus_properties",
+			&integrationEndpointResource{},
+			map[string]attr.Value{"basic_auth_username": types.StringValue("scraper")},
+		},
+		{
+			"logs integration", id + "/" + id, `{"type": "logs", "properties": {"opensearch_index_prefix": "logs-", "opensearch_index_days_max": 7}}`, "logs_properties",
+			&integrationResource{},
+			map[string]attr.Value{"opensearch_index_prefix": types.StringValue("logs-"), "opensearch_index_days_max": types.Int64Value(7)},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				fmt.Fprint(w, tt.response)
+			}))
+			defer server.Close()
+
+			ctx := context.Background()
+			client, err := v9.NewClientWithResponses(server.URL)
+			require.NoError(t, err)
+			switch r := tt.resource.(type) {
+			case *integrationEndpointResource:
+				r.client = client
+			case *integrationResource:
+				r.client = client
+			}
+
+			var schemaResp resource.SchemaResponse
+			tt.resource.Schema(ctx, resource.SchemaRequest{}, &schemaResp)
+			state := tfsdk.State{Schema: schemaResp.Schema, Raw: tftypes.NewValue(schemaResp.Schema.Type().TerraformType(ctx), nil)}
+			require.False(t, state.SetAttribute(ctx, path.Root("id"), tt.id).HasError())
+
+			resp := &resource.ReadResponse{State: state}
+			tt.resource.Read(ctx, resource.ReadRequest{State: state}, resp)
+			require.False(t, resp.Diagnostics.HasError(), resp.Diagnostics)
+
+			var properties types.Object
+			require.False(t, resp.State.GetAttribute(ctx, path.Root(tt.attribute), &properties).HasError())
+			for name, want := range tt.want {
+				assert.Equal(t, want, properties.Attributes()[name], name)
+			}
+		})
+	}
+}
+
 func TestRsyslogFromAPI(t *testing.T) {
 	t.Parallel()
 
@@ -211,7 +285,7 @@ func TestRsyslogFromAPI(t *testing.T) {
 	}
 
 	// Import: everything is read from the API, empty strings are mapped to null only for values that are not set.
-	imported := rsyslogFromAPI(nil, api)
+	imported := rsyslogFromAPI(rsyslogPropertiesModel{}, api)
 	assert.Equal(t, int64(514), imported.Port.ValueInt64())
 	assert.Equal(t, int64(8192), imported.MaxMessageSize.ValueInt64())
 	assert.True(t, imported.TLS.ValueBool())
@@ -219,7 +293,7 @@ func TestRsyslogFromAPI(t *testing.T) {
 	assert.Equal(t, "api-ca", imported.CA.ValueString())
 
 	// Refresh: secret values in state are kept, other values are read from the API.
-	prior := &rsyslogPropertiesModel{
+	prior := rsyslogPropertiesModel{
 		Server: types.StringValue("old.example.com"),
 		SD:     types.StringValue(""),
 		CA:     types.StringValue("configured-ca"),
@@ -239,14 +313,14 @@ func TestPrometheusPropertiesFromAPI(t *testing.T) {
 
 	api := map[string]any{"basic_auth_username": "scraper", "basic_auth_password": "masked"}
 
-	refreshed := prometheusFromAPI(&prometheusPropertiesModel{
+	refreshed := prometheusFromAPI(prometheusPropertiesModel{
 		BasicAuthUsername: types.StringValue("old"),
 		BasicAuthPassword: types.StringValue("secret"),
 	}, api)
 	assert.Equal(t, "scraper", refreshed.BasicAuthUsername.ValueString())
 	assert.Equal(t, "secret", refreshed.BasicAuthPassword.ValueString())
 
-	imported := prometheusFromAPI(nil, api)
+	imported := prometheusFromAPI(prometheusPropertiesModel{}, api)
 	assert.Equal(t, "masked", imported.BasicAuthPassword.ValueString())
 }
 

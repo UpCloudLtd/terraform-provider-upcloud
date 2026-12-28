@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
+	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
@@ -18,6 +19,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/hashicorp/terraform-plugin-framework/types/basetypes"
 )
 
 var (
@@ -47,16 +49,21 @@ func (r *integrationResource) Configure(_ context.Context, req resource.Configur
 }
 
 type integrationModel struct {
-	ID              types.String         `tfsdk:"id"`
-	Service         types.String         `tfsdk:"service"`
-	Type            types.String         `tfsdk:"type"`
-	DestinationUUID types.String         `tfsdk:"destination_uuid"`
-	LogsProperties  *logsPropertiesModel `tfsdk:"logs_properties"`
+	ID              types.String `tfsdk:"id"`
+	Service         types.String `tfsdk:"service"`
+	Type            types.String `tfsdk:"type"`
+	DestinationUUID types.String `tfsdk:"destination_uuid"`
+	LogsProperties  types.Object `tfsdk:"logs_properties"`
 }
 
 type logsPropertiesModel struct {
 	OpensearchIndexPrefix  types.String `tfsdk:"opensearch_index_prefix"`
 	OpensearchIndexDaysMax types.Int64  `tfsdk:"opensearch_index_days_max"`
+}
+
+var logsPropertiesAttrTypes = map[string]attr.Type{
+	"opensearch_index_prefix":   types.StringType,
+	"opensearch_index_days_max": types.Int64Type,
 }
 
 func (r *integrationResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
@@ -138,15 +145,18 @@ func (r *integrationResource) ValidateConfig(ctx context.Context, req resource.V
 	}
 }
 
-func (m integrationModel) propertiesToAPI() *map[string]any {
-	if m.LogsProperties == nil {
-		return nil
+func (m integrationModel) propertiesToAPI(ctx context.Context) (*map[string]any, diag.Diagnostics) {
+	if m.LogsProperties.IsNull() {
+		return nil, nil
 	}
 
+	var logs logsPropertiesModel
+	diags := m.LogsProperties.As(ctx, &logs, basetypes.ObjectAsOptions{})
+
 	props := map[string]any{}
-	setString(props, "opensearch_index_prefix", m.LogsProperties.OpensearchIndexPrefix)
-	setInt64(props, "opensearch_index_days_max", m.LogsProperties.OpensearchIndexDaysMax)
-	return &props
+	setString(props, "opensearch_index_prefix", logs.OpensearchIndexPrefix)
+	setInt64(props, "opensearch_index_days_max", logs.OpensearchIndexDaysMax)
+	return &props, diags
 }
 
 func parseIntegrationID(id string) (serviceUUID, integrationUUID uuid.UUID, diags diag.Diagnostics) {
@@ -189,10 +199,16 @@ func (r *integrationResource) Create(ctx context.Context, req resource.CreateReq
 		return
 	}
 
+	properties, diags := data.propertiesToAPI(ctx)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
 	apiReq := v9.CreateDatabaseIntegrationJSONRequestBody{
 		Type:            v9.DatabaseServiceIntegration(data.Type.ValueString()),
 		DestinationUuid: &destinationUUID,
-		Properties:      data.propertiesToAPI(),
+		Properties:      properties,
 	}
 
 	apiResp, err := r.client.CreateDatabaseIntegrationWithResponse(ctx, serviceUUID, apiReq)
@@ -248,18 +264,21 @@ func (r *integrationResource) Read(ctx context.Context, req resource.ReadRequest
 	}
 
 	if data.Type.ValueString() == integrationTypeLogs {
-		prior := data.LogsProperties
-		if prior == nil {
-			prior = &logsPropertiesModel{}
+		// Prior values are null on import.
+		var prior logsPropertiesModel
+		resp.Diagnostics.Append(data.LogsProperties.As(ctx, &prior, basetypes.ObjectAsOptions{UnhandledNullAsEmpty: true})...)
+		if resp.Diagnostics.HasError() {
+			return
 		}
 
 		props := responseProperties(apiResp.JSON200.Properties)
-		data.LogsProperties = &logsPropertiesModel{
+		data.LogsProperties, diags = types.ObjectValueFrom(ctx, logsPropertiesAttrTypes, logsPropertiesModel{
 			OpensearchIndexPrefix:  stringOrPrior(props, "opensearch_index_prefix", prior.OpensearchIndexPrefix),
 			OpensearchIndexDaysMax: int64OrPrior(props, "opensearch_index_days_max", prior.OpensearchIndexDaysMax),
-		}
+		})
+		resp.Diagnostics.Append(diags...)
 	} else {
-		data.LogsProperties = nil
+		data.LogsProperties = types.ObjectNull(logsPropertiesAttrTypes)
 	}
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
@@ -278,7 +297,13 @@ func (r *integrationResource) Update(ctx context.Context, req resource.UpdateReq
 		return
 	}
 
-	apiResp, err := r.client.ModifyDatabaseIntegrationWithResponse(ctx, serviceUUID, integrationUUID, v9.ModifyDatabaseIntegrationJSONRequestBody{Properties: data.propertiesToAPI()})
+	properties, diags := data.propertiesToAPI(ctx)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	apiResp, err := r.client.ModifyDatabaseIntegrationWithResponse(ctx, serviceUUID, integrationUUID, v9.ModifyDatabaseIntegrationJSONRequestBody{Properties: properties})
 	if err != nil {
 		resp.Diagnostics.AddError("Unable to modify integration", utils.ErrorDiagnosticDetail(err))
 		return

@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
+	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
@@ -53,11 +54,11 @@ func (r *integrationEndpointResource) Configure(_ context.Context, req resource.
 }
 
 type integrationEndpointModel struct {
-	ID                   types.String               `tfsdk:"id"`
-	Name                 types.String               `tfsdk:"name"`
-	Type                 types.String               `tfsdk:"type"`
-	RsyslogProperties    *rsyslogPropertiesModel    `tfsdk:"rsyslog_properties"`
-	PrometheusProperties *prometheusPropertiesModel `tfsdk:"prometheus_properties"`
+	ID                   types.String `tfsdk:"id"`
+	Name                 types.String `tfsdk:"name"`
+	Type                 types.String `tfsdk:"type"`
+	RsyslogProperties    types.Object `tfsdk:"rsyslog_properties"`
+	PrometheusProperties types.Object `tfsdk:"prometheus_properties"`
 }
 
 type rsyslogPropertiesModel struct {
@@ -76,6 +77,24 @@ type rsyslogPropertiesModel struct {
 type prometheusPropertiesModel struct {
 	BasicAuthUsername types.String `tfsdk:"basic_auth_username"`
 	BasicAuthPassword types.String `tfsdk:"basic_auth_password"`
+}
+
+var rsyslogPropertiesAttrTypes = map[string]attr.Type{
+	"server":           types.StringType,
+	"port":             types.Int64Type,
+	"tls":              types.BoolType,
+	"format":           types.StringType,
+	"max_message_size": types.Int64Type,
+	"sd":               types.StringType,
+	"logline":          types.StringType,
+	"ca":               types.StringType,
+	"cert":             types.StringType,
+	"key":              types.StringType,
+}
+
+var prometheusPropertiesAttrTypes = map[string]attr.Type{
+	"basic_auth_username": types.StringType,
+	"basic_auth_password": types.StringType,
 }
 
 func (r *integrationEndpointResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
@@ -302,18 +321,14 @@ func (p rsyslogPropertiesModel) toAPI() map[string]any {
 	return props
 }
 
-// rsyslogFromAPI returns the rsyslog properties for state. Prior is the current state, or nil on import.
-func rsyslogFromAPI(prior *rsyslogPropertiesModel, props map[string]any) *rsyslogPropertiesModel {
-	if prior == nil {
-		prior = &rsyslogPropertiesModel{}
-	}
-
+// rsyslogFromAPI returns the rsyslog properties for state. Prior is the current state, with null values on import.
+func rsyslogFromAPI(prior rsyslogPropertiesModel, props map[string]any) rsyslogPropertiesModel {
 	tls := prior.TLS
 	if b, ok := propBool(props, "tls"); ok {
 		tls = types.BoolValue(b)
 	}
 
-	return &rsyslogPropertiesModel{
+	return rsyslogPropertiesModel{
 		Server:         stringOrPrior(props, "server", prior.Server),
 		Port:           int64OrPrior(props, "port", prior.Port),
 		TLS:            tls,
@@ -334,50 +349,59 @@ func (p prometheusPropertiesModel) toAPI() map[string]any {
 	return props
 }
 
-// prometheusFromAPI returns the Prometheus properties for state. Prior is the current state, or nil on import.
-func prometheusFromAPI(prior *prometheusPropertiesModel, props map[string]any) *prometheusPropertiesModel {
-	if prior == nil {
-		prior = &prometheusPropertiesModel{}
-	}
-
-	return &prometheusPropertiesModel{
+// prometheusFromAPI returns the Prometheus properties for state. Prior is the current state, with null values on import.
+func prometheusFromAPI(prior prometheusPropertiesModel, props map[string]any) prometheusPropertiesModel {
+	return prometheusPropertiesModel{
 		BasicAuthUsername: stringOrPrior(props, "basic_auth_username", prior.BasicAuthUsername),
 		BasicAuthPassword: secretString(props, "basic_auth_password", prior.BasicAuthPassword),
 	}
 }
 
-func (m integrationEndpointModel) propertiesToAPI() map[string]any {
+func (m integrationEndpointModel) propertiesToAPI(ctx context.Context) (map[string]any, diag.Diagnostics) {
 	switch {
-	case m.RsyslogProperties != nil:
-		return m.RsyslogProperties.toAPI()
-	case m.PrometheusProperties != nil:
-		return m.PrometheusProperties.toAPI()
+	case !m.RsyslogProperties.IsNull():
+		var rsyslog rsyslogPropertiesModel
+		diags := m.RsyslogProperties.As(ctx, &rsyslog, basetypes.ObjectAsOptions{})
+		return rsyslog.toAPI(), diags
+	case !m.PrometheusProperties.IsNull():
+		var prometheus prometheusPropertiesModel
+		diags := m.PrometheusProperties.As(ctx, &prometheus, basetypes.ObjectAsOptions{})
+		return prometheus.toAPI(), diags
 	default:
-		return nil
+		return nil, nil
 	}
 }
 
 // setComputedProperties sets the computed values that are unknown in the plan from the API response.
-func (m *integrationEndpointModel) setComputedProperties(props map[string]any) (diags diag.Diagnostics) {
-	if m.RsyslogProperties == nil {
+func (m *integrationEndpointModel) setComputedProperties(ctx context.Context, props map[string]any) (diags diag.Diagnostics) {
+	if m.RsyslogProperties.IsNull() {
 		return
 	}
 
-	if m.RsyslogProperties.SD.IsUnknown() {
-		m.RsyslogProperties.SD = optionalString(props, "sd", types.StringNull())
+	var rsyslog rsyslogPropertiesModel
+	diags.Append(m.RsyslogProperties.As(ctx, &rsyslog, basetypes.ObjectAsOptions{})...)
+	if diags.HasError() {
+		return
 	}
-	if m.RsyslogProperties.Logline.IsUnknown() {
-		m.RsyslogProperties.Logline = optionalString(props, "logline", types.StringNull())
+
+	if rsyslog.SD.IsUnknown() {
+		rsyslog.SD = optionalString(props, "sd", types.StringNull())
 	}
-	if m.RsyslogProperties.MaxMessageSize.IsUnknown() {
-		size, ok := propInt64(props, "max_message_size")
-		if !ok {
-			m.RsyslogProperties.MaxMessageSize = types.Int64Null()
+	if rsyslog.Logline.IsUnknown() {
+		rsyslog.Logline = optionalString(props, "logline", types.StringNull())
+	}
+	if rsyslog.MaxMessageSize.IsUnknown() {
+		if size, ok := propInt64(props, "max_message_size"); ok {
+			rsyslog.MaxMessageSize = types.Int64Value(size)
+		} else {
+			rsyslog.MaxMessageSize = types.Int64Null()
 			diags.AddError("Unable to read integration endpoint", "The API response does not contain max_message_size.")
-			return
 		}
-		m.RsyslogProperties.MaxMessageSize = types.Int64Value(size)
 	}
+
+	obj, d := types.ObjectValueFrom(ctx, rsyslogPropertiesAttrTypes, rsyslog)
+	diags.Append(d...)
+	m.RsyslogProperties = obj
 	return
 }
 
@@ -395,7 +419,12 @@ func (r *integrationEndpointResource) Create(ctx context.Context, req resource.C
 		return
 	}
 
-	properties := data.propertiesToAPI()
+	properties, diags := data.propertiesToAPI(ctx)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
 	apiReq := v9.CreateDatabaseIntegrationEndpointJSONRequestBody{
 		Name:       data.Name.ValueString(),
 		Type:       v9.DatabaseIntegrationEndpoint(data.Type.ValueString()),
@@ -414,7 +443,7 @@ func (r *integrationEndpointResource) Create(ctx context.Context, req resource.C
 	}
 
 	data.ID = types.StringValue(apiResp.JSON201.Uuid.String())
-	resp.Diagnostics.Append(data.setComputedProperties(responseProperties(apiResp.JSON201.Properties))...)
+	resp.Diagnostics.Append(data.setComputedProperties(ctx, responseProperties(apiResp.JSON201.Properties))...)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
 }
 
@@ -451,17 +480,33 @@ func (r *integrationEndpointResource) Read(ctx context.Context, req resource.Rea
 	data.Type = types.StringPointerValue(apiResp.JSON200.Type)
 
 	props := responseProperties(apiResp.JSON200.Properties)
+	rsyslog := types.ObjectNull(rsyslogPropertiesAttrTypes)
+	prometheus := types.ObjectNull(prometheusPropertiesAttrTypes)
 	switch data.Type.ValueString() {
 	case endpointTypeRsyslog:
-		data.RsyslogProperties = rsyslogFromAPI(data.RsyslogProperties, props)
-		data.PrometheusProperties = nil
+		var prior rsyslogPropertiesModel
+		resp.Diagnostics.Append(data.RsyslogProperties.As(ctx, &prior, basetypes.ObjectAsOptions{UnhandledNullAsEmpty: true})...)
+		if resp.Diagnostics.HasError() {
+			return
+		}
+		obj, diags := types.ObjectValueFrom(ctx, rsyslogPropertiesAttrTypes, rsyslogFromAPI(prior, props))
+		resp.Diagnostics.Append(diags...)
+		rsyslog = obj
 	case endpointTypePrometheus:
-		data.PrometheusProperties = prometheusFromAPI(data.PrometheusProperties, props)
-		data.RsyslogProperties = nil
+		var prior prometheusPropertiesModel
+		resp.Diagnostics.Append(data.PrometheusProperties.As(ctx, &prior, basetypes.ObjectAsOptions{UnhandledNullAsEmpty: true})...)
+		if resp.Diagnostics.HasError() {
+			return
+		}
+		obj, diags := types.ObjectValueFrom(ctx, prometheusPropertiesAttrTypes, prometheusFromAPI(prior, props))
+		resp.Diagnostics.Append(diags...)
+		prometheus = obj
 	default:
 		resp.Diagnostics.AddError("Unable to read integration endpoint", fmt.Sprintf("Unsupported integration endpoint type `%s`.", data.Type.ValueString()))
 		return
 	}
+	data.RsyslogProperties = rsyslog
+	data.PrometheusProperties = prometheus
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
 }
@@ -479,7 +524,12 @@ func (r *integrationEndpointResource) Update(ctx context.Context, req resource.U
 		return
 	}
 
-	properties := data.propertiesToAPI()
+	properties, diags := data.propertiesToAPI(ctx)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
 	apiResp, err := r.client.ModifyDatabaseIntegrationEndpointWithResponse(ctx, id, v9.ModifyDatabaseIntegrationEndpointJSONRequestBody{Properties: &properties})
 	if err != nil {
 		resp.Diagnostics.AddError("Unable to modify integration endpoint", utils.ErrorDiagnosticDetail(err))
@@ -491,7 +541,7 @@ func (r *integrationEndpointResource) Update(ctx context.Context, req resource.U
 		return
 	}
 
-	resp.Diagnostics.Append(data.setComputedProperties(responseProperties(apiResp.JSON200.Properties))...)
+	resp.Diagnostics.Append(data.setComputedProperties(ctx, responseProperties(apiResp.JSON200.Properties))...)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
 }
 
