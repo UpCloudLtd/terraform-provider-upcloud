@@ -52,8 +52,8 @@ var (
 const (
 	invalidTaintKeyMessage = "must only contain printable ASCII characters and must not start with an underscore"
 
-	nodeGroupPollInterval = 5 * time.Second
-	nodeGroupMaxRetries   = 3
+	nodeGroupPollInterval       = 5 * time.Second
+	nodeGroupMaxRetriesOnErrors = 3
 )
 
 func NewKubernetesNodeGroupResource() resource.Resource {
@@ -767,7 +767,7 @@ func setNodeGroupValues(ctx context.Context, data *kubernetesNodeGroupModel, ng 
 		)
 	}
 
-	data.AntiAffinity = types.BoolValue(valueOrZero(ng.AntiAffinity))
+	data.AntiAffinity = types.BoolValue(utils.ValueOrEmpty(ng.AntiAffinity))
 	data.Cluster = types.StringValue(cluster)
 
 	// Handle custom plan
@@ -778,7 +778,7 @@ func setNodeGroupValues(ctx context.Context, data *kubernetesNodeGroupModel, ng 
 				Cores:       types.Int64Value(int64(ng.CustomPlan.Cores)),
 				Memory:      types.Int64Value(int64(ng.CustomPlan.Memory)),
 				StorageSize: types.Int64Value(int64(ng.CustomPlan.StorageSize)),
-				StorageTier: types.StringValue(string(valueOrZero(ng.CustomPlan.StorageTier))),
+				StorageTier: types.StringValue(string(utils.ValueOrEmpty(ng.CustomPlan.StorageTier))),
 			})
 		}
 		data.CustomPlan, diags = types.ListValueFrom(ctx, data.CustomPlan.ElementType(ctx), customPlans)
@@ -791,7 +791,7 @@ func setNodeGroupValues(ctx context.Context, data *kubernetesNodeGroupModel, ng 
 		if ng.GpuPlan != nil {
 			gpuPlans = append(gpuPlans, gpuPlanModel{
 				StorageSize: types.Int64Value(int64(ng.GpuPlan.StorageSize)),
-				StorageTier: types.StringValue(string(valueOrZero(ng.GpuPlan.StorageTier))),
+				StorageTier: types.StringValue(string(utils.ValueOrEmpty(ng.GpuPlan.StorageTier))),
 			})
 		}
 		data.GPUPlan, diags = types.ListValueFrom(ctx, data.GPUPlan.ElementType(ctx), gpuPlans)
@@ -804,7 +804,7 @@ func setNodeGroupValues(ctx context.Context, data *kubernetesNodeGroupModel, ng 
 		if ng.CloudNativePlan != nil {
 			cloudNativePlans = append(cloudNativePlans, cloudNativePlanModel{
 				StorageSize: types.Int64Value(int64(ng.CloudNativePlan.StorageSize)),
-				StorageTier: types.StringValue(string(valueOrZero(ng.CloudNativePlan.StorageTier))),
+				StorageTier: types.StringValue(string(utils.ValueOrEmpty(ng.CloudNativePlan.StorageTier))),
 			})
 		}
 		data.CloudNativePlan, diags = types.ListValueFrom(ctx, data.CloudNativePlan.ElementType(ctx), cloudNativePlans)
@@ -826,7 +826,7 @@ func setNodeGroupValues(ctx context.Context, data *kubernetesNodeGroupModel, ng 
 
 	if isImport || !data.KubeletArgs.IsNull() {
 		kubeletArgs := make([]kubeletArgModel, 0)
-		for _, arg := range valueOrZero(ng.KubeletArgs) {
+		for _, arg := range utils.ValueOrEmpty(ng.KubeletArgs) {
 			kubeletArgs = append(kubeletArgs, kubeletArgModel{
 				Key:   types.StringValue(arg.Key),
 				Value: types.StringValue(arg.Value),
@@ -837,8 +837,8 @@ func setNodeGroupValues(ctx context.Context, data *kubernetesNodeGroupModel, ng 
 		respDiagnostics.Append(diags...)
 	}
 
-	labels := utils.LabelsSliceToMapFn(valueOrZero(ng.Labels), func(label v9.KubernetesLabel) (string, string) {
-		return label.Key, valueOrZero(label.Value)
+	labels := utils.LabelsSliceToMapFn(utils.ValueOrEmpty(ng.Labels), func(label v9.KubernetesLabel) (string, string) {
+		return label.Key, utils.ValueOrEmpty(label.Value)
 	})
 	data.Labels, diags = types.MapValueFrom(ctx, types.StringType, labels)
 	respDiagnostics.Append(diags...)
@@ -855,15 +855,15 @@ func setNodeGroupValues(ctx context.Context, data *kubernetesNodeGroupModel, ng 
 	data.Plan = types.StringValue(ng.Plan)
 
 	if isImport || !data.SSHKeys.IsNull() {
-		data.SSHKeys, diags = types.SetValueFrom(ctx, types.StringType, valueOrZero(ng.SshKeys))
+		data.SSHKeys, diags = types.SetValueFrom(ctx, types.StringType, utils.ValueOrEmpty(ng.SshKeys))
 		respDiagnostics.Append(diags...)
 	}
 
-	data.StorageEncryption = types.StringValue(string(valueOrZero(ng.StorageEncryption)))
+	data.StorageEncryption = types.StringValue(string(utils.ValueOrEmpty(ng.StorageEncryption)))
 
 	if isImport || !data.Taint.IsNull() {
 		taints := make([]taintModel, 0)
-		for _, taint := range valueOrZero(ng.Taints) {
+		for _, taint := range utils.ValueOrEmpty(ng.Taints) {
 			taints = append(taints, taintModel{
 				Effect: types.StringValue(string(taint.Effect)),
 				Key:    types.StringValue(taint.Key),
@@ -875,16 +875,9 @@ func setNodeGroupValues(ctx context.Context, data *kubernetesNodeGroupModel, ng 
 		respDiagnostics.Append(diags...)
 	}
 
-	data.UtilityNetworkAccess = types.BoolValue(valueOrZero(ng.UtilityNetworkAccess))
+	data.UtilityNetworkAccess = types.BoolValue(utils.ValueOrEmpty(ng.UtilityNetworkAccess))
 
 	return respDiagnostics
-}
-
-func valueOrZero[T any](p *T) (v T) {
-	if p != nil {
-		v = *p
-	}
-	return v
 }
 
 func buildCustomPlan(ctx context.Context, dataCustomPlans types.List) (*v9.KubernetesNodeGroupCustomPlan, diag.Diagnostics) {
@@ -1020,8 +1013,8 @@ func waitForNodeGroupRunning(ctx context.Context, client *v9.ClientWithResponses
 				return apiResp.JSON200, nil
 			}
 		// Ignore first 404 responses to avoid errors caused by possible false NOT_FOUND responses right after creation.
-		case status == http.StatusNotFound && attempt < nodeGroupMaxRetries:
-		case status >= http.StatusInternalServerError && serverErrors < nodeGroupMaxRetries:
+		case status == http.StatusNotFound && attempt < nodeGroupMaxRetriesOnErrors:
+		case status >= http.StatusInternalServerError && serverErrors < nodeGroupMaxRetriesOnErrors:
 			serverErrors++
 		default:
 			return nil, kubernetesStatusError(summary, apiResp.Status(), apiResp.Body)
