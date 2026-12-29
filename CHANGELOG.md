@@ -5,6 +5,10 @@ See updating [Changelog example here](https://keepachangelog.com/en/1.0.0/)
 
 ## [Unreleased]
 
+### Added
+
+- `upcloud_ip_address_ptr_record`: new resource for managing the reverse DNS (PTR) record of a public IP address. The default PTR record is restored when the resource is destroyed.
+
 ## [5.52.0] - 2026-12-29
 
 ### Added

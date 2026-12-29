@@ -33,6 +33,7 @@
     "storage_template.md": "Storage",
     "storage_backup.md": "Storage",
     "floating_ip_address.md": "Network",
+    "ip_address_ptr_record.md": "Network",
     "gateway.md": "Network",
     "gateway_connection.md": "Network",
     "gateway_connection_tunnel.md": "Network",
