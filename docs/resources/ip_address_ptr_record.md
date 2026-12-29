@@ -55,13 +55,3 @@ resource "upcloud_ip_address_ptr_record" "ipv6" {
 ### Read-Only
 
 - `id` (String) Identifier of the resource. Contains the same value as `ip_address`.
-
-## Import
-
-Import is supported using the following syntax:
-
-The [`terraform import` command](https://developer.hashicorp.com/terraform/cli/commands/import) can be used, for example:
-
-```shell
-terraform import upcloud_ip_address_ptr_record.ipv4 94.237.114.205
-```
