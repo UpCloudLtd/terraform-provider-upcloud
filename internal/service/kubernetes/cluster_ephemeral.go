@@ -33,8 +33,14 @@ func (e *kubernetesClusterEphemeral) Configure(_ context.Context, req ephemeral.
 }
 
 func (e *kubernetesClusterEphemeral) Schema(_ context.Context, _ ephemeral.SchemaRequest, resp *ephemeral.SchemaResponse) {
+	deprecationMessage := "The `upcloud_kubernetes_cluster` ephemeral resource is deprecated. Use the `upcloud_kubernetes_kubeconfig` ephemeral resource instead and set the cluster UUID to its `cluster` attribute."
+
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "Managed Kubernetes cluster details. Please refer to [Terraform documentation on sensitive data](https://www.terraform.io/language/state/sensitive-data) to keep the credential data as safe as possible.",
+		DeprecationMessage: deprecationMessage,
+		MarkdownDescription: utils.DescriptionWithDeprecationWarning(
+			deprecationMessage,
+			"Managed Kubernetes cluster details. Please refer to [Terraform documentation on sensitive data](https://www.terraform.io/language/state/sensitive-data) to keep the credential data as safe as possible.",
+		),
 		Attributes: map[string]schema.Attribute{
 			"client_certificate": schema.StringAttribute{
 				Description: clientCertificateDescription,

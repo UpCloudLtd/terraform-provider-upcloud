@@ -50,8 +50,14 @@ func (m *kubernetesClusterDataModel) setKubeconfigData(s string) (diags diag.Dia
 }
 
 func (d *kubernetesClusterDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
+	deprecationMessage := "The `upcloud_kubernetes_cluster` data source is deprecated. Use the `upcloud_kubernetes_kubeconfig` data source instead and set the cluster UUID to its `cluster` attribute."
+
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "Managed Kubernetes cluster details. Please refer to [Terraform documentation on sensitive data](https://www.terraform.io/language/state/sensitive-data) to keep the credential data as safe as possible.",
+		DeprecationMessage: deprecationMessage,
+		MarkdownDescription: utils.DescriptionWithDeprecationWarning(
+			deprecationMessage,
+			"Managed Kubernetes cluster details. Please refer to [Terraform documentation on sensitive data](https://www.terraform.io/language/state/sensitive-data) to keep the credential data as safe as possible.",
+		),
 		Attributes: map[string]schema.Attribute{
 			"client_certificate": schema.StringAttribute{
 				Description: clientCertificateDescription,
