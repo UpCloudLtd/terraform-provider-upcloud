@@ -76,6 +76,9 @@ func TestAccUpcloudKubernetes(t *testing.T) {
 	g2Name := "upcloud_kubernetes_node_group.g2"
 	g3Name := "upcloud_kubernetes_node_group.g3"
 	g4Name := "upcloud_kubernetes_node_group.g4"
+	g5Name := "upcloud_kubernetes_node_group.g5"
+	g6Name := "upcloud_kubernetes_node_group.g6"
+	g7Name := "upcloud_kubernetes_node_group.g7"
 
 	s1Version, s2Version := getLatestVersions(t)
 
@@ -153,6 +156,12 @@ func TestAccUpcloudKubernetes(t *testing.T) {
 						"storage_size": "25",
 						"storage_tier": "maxiops",
 					}),
+					resource.TestCheckResourceAttrWith(g5Name, "name", hasPrefix("updates-modify-")),
+					resource.TestCheckResourceAttr(g5Name, "node_updates.0.kubernetes_patches", "false"),
+					resource.TestCheckResourceAttr(g5Name, "node_updates.0.schedule_dow", "Monday"),
+					resource.TestCheckResourceAttr(g5Name, "node_updates.0.schedule_time", "03:00"),
+					resource.TestCheckResourceAttr(g6Name, "node_updates.#", "0"),
+					resource.TestCheckResourceAttr(g7Name, "node_updates.#", "1"),
 				),
 			},
 			{
@@ -175,6 +184,9 @@ func TestAccUpcloudKubernetes(t *testing.T) {
 						plancheck.ExpectResourceAction(g2Name, plancheck.ResourceActionUpdate),
 						plancheck.ExpectResourceAction(g3Name, plancheck.ResourceActionNoop),
 						plancheck.ExpectResourceAction(g4Name, plancheck.ResourceActionCreate),
+						plancheck.ExpectResourceAction(g5Name, plancheck.ResourceActionCreateBeforeDestroy),
+						plancheck.ExpectResourceAction(g6Name, plancheck.ResourceActionDestroyBeforeCreate),
+						plancheck.ExpectResourceAction(g7Name, plancheck.ResourceActionDestroyBeforeCreate),
 					},
 				},
 				Check: resource.ComposeTestCheckFunc(
@@ -198,6 +210,16 @@ func TestAccUpcloudKubernetes(t *testing.T) {
 						"storage_size": "50",
 						"storage_tier": "standard",
 					}),
+
+					// Replaced node groups have the new node_updates configuration
+					resource.TestCheckResourceAttrWith(g5Name, "name", hasPrefix("updates-modify-")),
+					resource.TestCheckResourceAttr(g5Name, "node_updates.0.kubernetes_patches", "true"),
+					resource.TestCheckResourceAttr(g5Name, "node_updates.0.schedule_dow", "Sunday"),
+					resource.TestCheckResourceAttr(g5Name, "node_updates.0.schedule_time", "04:30"),
+					resource.TestCheckResourceAttr(g6Name, "node_updates.#", "1"),
+					resource.TestCheckResourceAttr(g6Name, "node_updates.0.schedule_dow", "Saturday"),
+					resource.TestCheckResourceAttr(g6Name, "node_updates.0.schedule_time", "12:00"),
+					resource.TestCheckResourceAttr(g7Name, "node_updates.#", "0"),
 				),
 			},
 		},

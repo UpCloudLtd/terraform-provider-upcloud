@@ -91,6 +91,39 @@ resource "upcloud_kubernetes_node_group" "g3" {
   storage_encryption = "data-at-rest"
 }
 
+# g5, g6 and g7 test modifying, adding and removing the node_updates block
+resource "upcloud_kubernetes_node_group" "g5" {
+  cluster     = upcloud_kubernetes_cluster.main.id
+  node_count  = 0
+  name_prefix = "updates-modify"
+  plan        = "2xCPU-4GB"
+  node_updates {
+    schedule_dow  = "Monday"
+    schedule_time = "03:00"
+  }
+  lifecycle {
+    create_before_destroy = true
+  }
+}
+
+resource "upcloud_kubernetes_node_group" "g6" {
+  cluster    = upcloud_kubernetes_cluster.main.id
+  node_count = 0
+  name       = "updates-add"
+  plan       = "2xCPU-4GB"
+}
+
+resource "upcloud_kubernetes_node_group" "g7" {
+  cluster    = upcloud_kubernetes_cluster.main.id
+  node_count = 0
+  name       = "updates-remove"
+  plan       = "2xCPU-4GB"
+  node_updates {
+    schedule_dow  = "Friday"
+    schedule_time = "23:00"
+  }
+}
+
 data "upcloud_kubernetes_cluster" "main" {
   id = upcloud_kubernetes_cluster.main.id
 }
