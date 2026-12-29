@@ -602,7 +602,8 @@ func (r *kubernetesNodeGroupResource) Create(ctx context.Context, req resource.C
 		return
 	}
 
-	if apiResp.StatusCode() != http.StatusCreated {
+	// The API responds with 200, while its schema declares 201.
+	if status := apiResp.StatusCode(); status != http.StatusOK && status != http.StatusCreated {
 		resp.Diagnostics.Append(kubernetesStatusError("Unable to create Kubernetes node group", apiResp.Status(), apiResp.Body)...)
 		return
 	}
