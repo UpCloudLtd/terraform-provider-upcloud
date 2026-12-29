@@ -175,6 +175,11 @@ func (p *upcloudProvider) Configure(ctx context.Context, req provider.ConfigureR
 		return
 	}
 
+	// Set on the created client, as v9.WithHTTPClient would replace the one configured by the UPCLOUD_DEBUG_* environment variables.
+	if v9HTTPClient, ok := v9client.Client.Client.(*http.Client); ok {
+		v9HTTPClient.Timeout = requestTimeout
+	}
+
 	withV9 := utils.ServiceWithV9Client{
 		Service:  service,
 		V9Client: v9client,

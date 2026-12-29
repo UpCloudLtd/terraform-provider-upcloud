@@ -74,6 +74,10 @@ resource "upcloud_kubernetes_node_group" "g2" {
     "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIO3fnjc8UrsYDNU8365mL3lnOPQJg18V42Lt8U/8Sm+r testt_test"
   ]
   utility_network_access = false
+  node_updates {
+    schedule_dow  = "daily"
+    schedule_time = "06:00"
+  }
 }
 
 resource "upcloud_kubernetes_node_group" "g3" {
@@ -98,6 +102,40 @@ resource "upcloud_kubernetes_node_group" "g4" {
     storage_size = 50
     storage_tier = "standard"
   }
+}
+
+# g5, g6 and g7 test modifying, adding and removing the node_updates block
+resource "upcloud_kubernetes_node_group" "g5" {
+  cluster     = upcloud_kubernetes_cluster.main.id
+  node_count  = 0
+  name_prefix = "updates-modify"
+  plan        = "2xCPU-4GB"
+  node_updates {
+    kubernetes_patches = true
+    schedule_dow       = "Sunday"
+    schedule_time      = "04:30"
+  }
+  lifecycle {
+    create_before_destroy = true
+  }
+}
+
+resource "upcloud_kubernetes_node_group" "g6" {
+  cluster    = upcloud_kubernetes_cluster.main.id
+  node_count = 0
+  name       = "updates-add"
+  plan       = "2xCPU-4GB"
+  node_updates {
+    schedule_dow  = "Saturday"
+    schedule_time = "12:00"
+  }
+}
+
+resource "upcloud_kubernetes_node_group" "g7" {
+  cluster    = upcloud_kubernetes_cluster.main.id
+  node_count = 0
+  name       = "updates-remove"
+  plan       = "2xCPU-4GB"
 }
 
 data "upcloud_kubernetes_cluster" "main" {

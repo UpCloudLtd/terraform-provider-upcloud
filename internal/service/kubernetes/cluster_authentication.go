@@ -355,13 +355,13 @@ func prefixedClaimOrExpressionAttributes() map[string]schema.Attribute {
 	}
 }
 
-func clusterAuthenticationError(summary string, err error) diag.Diagnostics {
+func kubernetesError(summary string, err error) diag.Diagnostics {
 	var diags diag.Diagnostics
 	diags.AddError(summary, utils.ErrorDiagnosticDetail(err))
 	return diags
 }
 
-func clusterAuthenticationStatusError(summary, status string, body []byte) diag.Diagnostics {
+func kubernetesStatusError(summary, status string, body []byte) diag.Diagnostics {
 	var diags diag.Diagnostics
 	detail := fmt.Sprintf("API returned unexpected status %s", status)
 	if len(body) > 0 {
@@ -418,11 +418,11 @@ func (r *kubernetesClusterAuthenticationResource) Create(ctx context.Context, re
 
 	apiResp, err := r.client.CreateClusterAuthenticationWithResponse(ctx, clusterUUID, config)
 	if err != nil {
-		resp.Diagnostics.Append(clusterAuthenticationError("Unable to create Kubernetes cluster authentication", err)...)
+		resp.Diagnostics.Append(kubernetesError("Unable to create Kubernetes cluster authentication", err)...)
 		return
 	}
 	if apiResp.StatusCode() != http.StatusCreated {
-		resp.Diagnostics.Append(clusterAuthenticationStatusError("Unable to create Kubernetes cluster authentication", apiResp.Status(), apiResp.Body)...)
+		resp.Diagnostics.Append(kubernetesStatusError("Unable to create Kubernetes cluster authentication", apiResp.Status(), apiResp.Body)...)
 		return
 	}
 
@@ -451,7 +451,7 @@ func (r *kubernetesClusterAuthenticationResource) Read(ctx context.Context, req 
 
 	apiResp, err := r.client.GetClusterAuthenticationWithResponse(ctx, clusterUUID, name)
 	if err != nil {
-		resp.Diagnostics.Append(clusterAuthenticationError("Unable to read Kubernetes cluster authentication", err)...)
+		resp.Diagnostics.Append(kubernetesError("Unable to read Kubernetes cluster authentication", err)...)
 		return
 	}
 	if apiResp.StatusCode() == http.StatusNotFound {
@@ -459,7 +459,7 @@ func (r *kubernetesClusterAuthenticationResource) Read(ctx context.Context, req 
 		return
 	}
 	if apiResp.StatusCode() != http.StatusOK || apiResp.JSON200 == nil {
-		resp.Diagnostics.Append(clusterAuthenticationStatusError("Unable to read Kubernetes cluster authentication", apiResp.Status(), apiResp.Body)...)
+		resp.Diagnostics.Append(kubernetesStatusError("Unable to read Kubernetes cluster authentication", apiResp.Status(), apiResp.Body)...)
 		return
 	}
 
@@ -493,11 +493,11 @@ func (r *kubernetesClusterAuthenticationResource) Update(ctx context.Context, re
 
 	apiResp, err := r.client.UpdateClusterAuthenticationWithResponse(ctx, clusterUUID, name, config)
 	if err != nil {
-		resp.Diagnostics.Append(clusterAuthenticationError("Unable to update Kubernetes cluster authentication", err)...)
+		resp.Diagnostics.Append(kubernetesError("Unable to update Kubernetes cluster authentication", err)...)
 		return
 	}
 	if apiResp.StatusCode() != http.StatusOK {
-		resp.Diagnostics.Append(clusterAuthenticationStatusError("Unable to update Kubernetes cluster authentication", apiResp.Status(), apiResp.Body)...)
+		resp.Diagnostics.Append(kubernetesStatusError("Unable to update Kubernetes cluster authentication", apiResp.Status(), apiResp.Body)...)
 		return
 	}
 
@@ -526,11 +526,11 @@ func (r *kubernetesClusterAuthenticationResource) Delete(ctx context.Context, re
 
 	apiResp, err := r.client.DeleteClusterAuthenticationWithResponse(ctx, clusterUUID, name)
 	if err != nil {
-		resp.Diagnostics.Append(clusterAuthenticationError("Unable to delete Kubernetes cluster authentication", err)...)
+		resp.Diagnostics.Append(kubernetesError("Unable to delete Kubernetes cluster authentication", err)...)
 		return
 	}
 	if code := apiResp.StatusCode(); code >= http.StatusMultipleChoices && code != http.StatusNotFound {
-		resp.Diagnostics.Append(clusterAuthenticationStatusError("Unable to delete Kubernetes cluster authentication", apiResp.Status(), apiResp.Body)...)
+		resp.Diagnostics.Append(kubernetesStatusError("Unable to delete Kubernetes cluster authentication", apiResp.Status(), apiResp.Body)...)
 	}
 }
 

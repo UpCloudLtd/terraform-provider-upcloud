@@ -10,9 +10,12 @@ See updating [Changelog example here](https://keepachangelog.com/en/1.0.0/)
 - `upcloud_managed_database_integration_endpoint`: new resource for managing integration endpoints (`logs`, `prometheus` and `rsyslog`) of managed databases.
 - `upcloud_managed_database_integration`: new resource for managing integrations between a managed database and an integration endpoint, for example, for exposing database metrics to Prometheus.
 - `upcloud_managed_database_components`: new data source for reading the components of a managed database service.
+- `upcloud_kubernetes_node_group`: add `node_updates` block for scheduling periodic package updates on the nodes of the group. The schedule can only be set when creating a node group, so changing the block replaces the node group.
 
 ### Fixed
 
+- upcloud_kubernetes_cluster: fix `Provider produced inconsistent result after apply` error when a node group is removed or replaced in the same apply that updates the cluster. `node_groups` is now planned as "known after apply" when the cluster is updated.
+- provider: apply `request_timeout_sec` also to resources and data sources that use v9 of the Go SDK, e.g. managed databases and managed object storage. Previously their API requests had no timeout.
 - upcloud_managed_database_\*: keep `service_uri`, `service_host`, `service_port`, `service_username`, `service_password` and `primary_database` known in the plan when the database is updated in place (e.g. when `ip_filter` changes). Previously these were planned as "known after apply", which forced resources referencing them to be rewritten or replaced on every update. The values are still planned as unknown when `powered` or a connection related property such as `valkey_ssl` changes.
 
 ## [5.51.1] - 2026-12-23
