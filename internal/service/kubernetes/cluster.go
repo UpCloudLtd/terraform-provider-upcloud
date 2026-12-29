@@ -16,7 +16,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/listplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
@@ -142,13 +141,14 @@ func (r *kubernetesClusterResource) Schema(_ context.Context, _ resource.SchemaR
 					stringplanmodifier.UseStateForUnknown(),
 				},
 			},
+			// Do not add UseStateForUnknown here. It would promise that a cluster update returns the same node groups as
+			// before, but node groups depend on the cluster, so Terraform deletes removed or replaced ones (unless
+			// create_before_destroy is set) before updating the cluster. The shorter list read back after the update
+			// would then fail the apply with "Provider produced inconsistent result after apply".
 			"node_groups": schema.ListAttribute{
 				MarkdownDescription: nodeGroupNamesDescription,
 				Computed:            true,
 				ElementType:         types.StringType,
-				PlanModifiers: []planmodifier.List{
-					listplanmodifier.UseStateForUnknown(),
-				},
 			},
 			"plan": schema.StringAttribute{
 				MarkdownDescription: planDescription,
