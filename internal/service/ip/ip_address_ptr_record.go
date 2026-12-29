@@ -47,7 +47,6 @@ func (r *ipAddressPTRRecordResource) Configure(_ context.Context, req resource.C
 }
 
 type ipAddressPTRRecordModel struct {
-	ID        types.String `tfsdk:"id"`
 	IPAddress types.String `tfsdk:"ip_address"`
 	PTRRecord types.String `tfsdk:"ptr_record"`
 }
@@ -57,13 +56,6 @@ func (r *ipAddressPTRRecordResource) Schema(_ context.Context, _ resource.Schema
 		MarkdownDescription: "Manages the reverse DNS (PTR) record of a public IP address. " +
 			"Destroying the resource restores the default PTR record of the address.",
 		Attributes: map[string]schema.Attribute{
-			"id": schema.StringAttribute{
-				MarkdownDescription: "Identifier of the resource. Contains the same value as `ip_address`.",
-				Computed:            true,
-				PlanModifiers: []planmodifier.String{
-					stringplanmodifier.UseStateForUnknown(),
-				},
-			},
 			"ip_address": schema.StringAttribute{
 				MarkdownDescription: "Public IPv4 or IPv6 address to set the PTR record for.",
 				Required:            true,
@@ -103,7 +95,6 @@ func (r *ipAddressPTRRecordResource) Create(ctx context.Context, req resource.Cr
 		return
 	}
 
-	data.ID = data.IPAddress
 	data.PTRRecord = types.StringValue(ip.PTRRecord)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
 }
@@ -117,7 +108,7 @@ func (r *ipAddressPTRRecordResource) Read(ctx context.Context, req resource.Read
 	}
 
 	ip, err := r.client.GetIPAddressDetails(ctx, &request.GetIPAddressDetailsRequest{
-		Address: data.ID.ValueString(),
+		Address: data.IPAddress.ValueString(),
 	})
 	if err != nil {
 		if utils.IsNotFoundError(err) {
@@ -131,10 +122,6 @@ func (r *ipAddressPTRRecordResource) Read(ctx context.Context, req resource.Read
 		return
 	}
 
-	// Only set on import, to not replace the configured notation of an IPv6 address.
-	if data.IPAddress.IsNull() {
-		data.IPAddress = data.ID
-	}
 	data.PTRRecord = types.StringValue(ip.PTRRecord)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
 }
@@ -147,7 +134,7 @@ func (r *ipAddressPTRRecordResource) Update(ctx context.Context, req resource.Up
 		return
 	}
 
-	ip, err := r.modifyPTRRecord(ctx, data.ID.ValueString(), data.PTRRecord.ValueString())
+	ip, err := r.modifyPTRRecord(ctx, data.IPAddress.ValueString(), data.PTRRecord.ValueString())
 	if err != nil {
 		resp.Diagnostics.AddError(
 			"Unable to modify PTR record of IP address",
@@ -168,7 +155,7 @@ func (r *ipAddressPTRRecordResource) Delete(ctx context.Context, req resource.De
 		return
 	}
 
-	err := r.restoreDefaultPTRRecord(ctx, data.ID.ValueString())
+	err := r.restoreDefaultPTRRecord(ctx, data.IPAddress.ValueString())
 	// There is nothing to restore if the IP address has already been released.
 	if err != nil && !utils.IsNotFoundError(err) {
 		resp.Diagnostics.AddError(
@@ -179,7 +166,7 @@ func (r *ipAddressPTRRecordResource) Delete(ctx context.Context, req resource.De
 }
 
 func (r *ipAddressPTRRecordResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+	resource.ImportStatePassthroughID(ctx, path.Root("ip_address"), req, resp)
 }
 
 func (r *ipAddressPTRRecordResource) modifyPTRRecord(ctx context.Context, address, ptrRecord string) (*upcloud.IPAddress, error) {

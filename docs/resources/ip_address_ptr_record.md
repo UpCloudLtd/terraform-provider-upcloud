@@ -51,7 +51,3 @@ resource "upcloud_ip_address_ptr_record" "ipv6" {
 
 - `ip_address` (String) Public IPv4 or IPv6 address to set the PTR record for.
 - `ptr_record` (String) A fully qualified domain name.
-
-### Read-Only
-
-- `id` (String) Identifier of the resource. Contains the same value as `ip_address`.

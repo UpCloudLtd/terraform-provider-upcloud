@@ -29,9 +29,13 @@ func TestAccUpcloudIPAddressPTRRecord(t *testing.T) {
 				),
 			},
 			{
-				ResourceName:      resourceName,
-				ImportState:       true,
-				ImportStateVerify: true,
+				ResourceName:                         resourceName,
+				ImportState:                          true,
+				ImportStateVerify:                    true,
+				ImportStateVerifyIdentifierAttribute: "ip_address",
+				ImportStateIdFunc: func(s *terraform.State) (string, error) {
+					return s.RootModule().Resources[resourceName].Primary.Attributes["ip_address"], nil
+				},
 			},
 			{
 				Config: testUpcloudIPAddressPTRRecordConfig("tf-acc-test-updated.example.com"),
