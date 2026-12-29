@@ -5,6 +5,10 @@ See updating [Changelog example here](https://keepachangelog.com/en/1.0.0/)
 
 ## [Unreleased]
 
+### Fixed
+
+- `upcloud_floating_ip_address`: keep the configured private cloud `zone` when the API reports the parent zone as the zone of the address. Previously this failed with "Provider produced inconsistent result after apply".
+
 ## [5.52.0] - 2026-12-29
 
 ### Added

@@ -9,6 +9,7 @@ import (
 	"github.com/UpCloudLtd/upcloud-go-api/v8/upcloud/request"
 	"github.com/UpCloudLtd/upcloud-go-api/v8/upcloud/service"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
@@ -132,19 +133,45 @@ func (r *floatingIPResource) Schema(_ context.Context, _ resource.SchemaRequest,
 	}
 }
 
-func setValues(data *floatingIPModel, ip *upcloud.IPAddress) {
+func (r *floatingIPResource) setValues(ctx context.Context, data *floatingIPModel, ip *upcloud.IPAddress) diag.Diagnostics {
 	data.ID = types.StringValue(ip.Address)
 	data.Address = types.StringValue(ip.Address)
 	data.Access = types.StringValue(ip.Access)
 	data.Family = types.StringValue(ip.Family)
 	data.ReleasePolicy = types.StringValue(string(ip.ReleasePolicy))
-	data.Zone = types.StringValue(ip.Zone)
 
 	if ip.MAC == "" {
 		data.MAC = types.StringNull()
 	} else {
 		data.MAC = types.StringValue(ip.MAC)
 	}
+
+	return r.setZone(ctx, data, ip.Zone)
+}
+
+// setZone sets the zone of the address, but keeps the current value if it is a child zone of that zone. This is
+// the case with private cloud zones, for which the API reports the zone of the address as the parent zone.
+func (r *floatingIPResource) setZone(ctx context.Context, data *floatingIPModel, zone string) (diags diag.Diagnostics) {
+	current := data.Zone.ValueString()
+	if current != "" && current != zone {
+		zones, err := r.client.GetZones(ctx)
+		if err != nil {
+			diags.AddError(
+				"Unable to read zones",
+				utils.ErrorDiagnosticDetail(err),
+			)
+			return diags
+		}
+
+		for _, z := range zones.Zones {
+			if z.ID == current && z.ParentZone == zone {
+				return diags
+			}
+		}
+	}
+
+	data.Zone = types.StringValue(zone)
+	return diags
 }
 
 func (r *floatingIPResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
@@ -175,7 +202,7 @@ func (r *floatingIPResource) Create(ctx context.Context, req resource.CreateRequ
 		return
 	}
 
-	setValues(&data, ip)
+	resp.Diagnostics.Append(r.setValues(ctx, &data, ip)...)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
 }
 
@@ -208,7 +235,7 @@ func (r *floatingIPResource) Read(ctx context.Context, req resource.ReadRequest,
 		return
 	}
 
-	setValues(&data, ip)
+	resp.Diagnostics.Append(r.setValues(ctx, &data, ip)...)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
 }
 
@@ -240,7 +267,7 @@ func (r *floatingIPResource) Update(ctx context.Context, req resource.UpdateRequ
 		return
 	}
 
-	setValues(&data, ip)
+	resp.Diagnostics.Append(r.setValues(ctx, &data, ip)...)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
 }
 
