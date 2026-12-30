@@ -23,7 +23,7 @@ resource "upcloud_network" "data-at-rest" {
   router = upcloud_router.data-at-rest.id
 
   ip_network {
-    address = "172.23.50.0/24"
+    address = "172.23.51.0/24"
     dhcp    = true
     family  = "IPv4"
   }
