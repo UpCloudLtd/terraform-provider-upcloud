@@ -49,6 +49,80 @@ func TestAccUpcloudIPAddressPTRRecord(t *testing.T) {
 	})
 }
 
+func TestAccUpcloudIPAddressPTRRecord_IPv6(t *testing.T) {
+	resourceName := "upcloud_ip_address_ptr_record.test"
+	lookupName := "terraform_data.ptr_record"
+
+	var defaultPTRRecord string
+	checkDefaultPTRRecord := resource.ComposeAggregateTestCheckFunc(
+		// CheckStringDoesNotChange ignores empty values, so ensure that the PTR record was found.
+		resource.TestCheckResourceAttrSet(lookupName, "output"),
+		upcloud.CheckStringDoesNotChange(lookupName, "output", &defaultPTRRecord),
+	)
+
+	server := fmt.Sprintf(`
+		resource "upcloud_server" "test" {
+			zone     = "%s"
+			hostname = "tf-acc-test-ptr-record-vm"
+			plan     = "1xCPU-2GB"
+			metadata = true
+
+			template {
+				storage = "%s"
+				size    = 10
+			}
+
+			network_interface {
+				type              = "public"
+				ip_address_family = "IPv6"
+			}
+		}
+	`, "es-mad1", upcloud.DebianTemplateUUID)
+
+	lookup := `
+		data "upcloud_ip_addresses" "all" {
+			depends_on = [upcloud_server.test]
+		}
+
+		resource "terraform_data" "ptr_record" {
+			input = one([
+				for i in data.upcloud_ip_addresses.all.addresses : i.ptr_record
+				if i.address == upcloud_server.test.network_interface[0].ip_address
+			])
+		}
+	`
+
+	ptrRecord := `
+		resource "upcloud_ip_address_ptr_record" "test" {
+			ip_address = upcloud_server.test.network_interface[0].ip_address
+			ptr_record = "tf-acc-test.example.com"
+		}
+	`
+
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { upcloud.TestAccPreCheck(t) },
+		ProtoV6ProviderFactories: upcloud.TestAccProviderFactories,
+		Steps: []resource.TestStep{
+			{
+				Config: server + lookup,
+				Check:  checkDefaultPTRRecord,
+			},
+			{
+				Config: server + ptrRecord,
+				Check:  resource.TestCheckResourceAttr(resourceName, "ptr_record", "tf-acc-test.example.com"),
+			},
+			{
+				Config: server,
+			},
+			// Look up the value only after destroy, as data sources are read before changes are applied.
+			{
+				Config: server + lookup,
+				Check:  checkDefaultPTRRecord,
+			},
+		},
+	})
+}
+
 func testAccCheckDefaultPTRRecord(floatingIPResourceName string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		floatingIP, ok := s.RootModule().Resources[floatingIPResourceName]
