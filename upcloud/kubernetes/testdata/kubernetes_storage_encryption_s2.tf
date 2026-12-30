@@ -52,7 +52,7 @@ resource "upcloud_network" "none" {
   router = upcloud_router.none.id
 
   ip_network {
-    address = "172.23.60.0/24"
+    address = "172.23.61.0/24"
     dhcp    = true
     family  = "IPv4"
   }
