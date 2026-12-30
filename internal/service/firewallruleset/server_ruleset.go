@@ -2,7 +2,6 @@ package firewallruleset
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 
 	"github.com/UpCloudLtd/terraform-provider-upcloud/internal/utils"
@@ -100,12 +99,7 @@ func (r *serverPrivateFirewallRulesetResource) Create(ctx context.Context, req r
 		resp.Diagnostics.AddError("Unable to attach private firewall ruleset", utils.ErrorDiagnosticDetail(err))
 		return
 	}
-	if apiResp.StatusCode() != http.StatusOK {
-		detail := fmt.Sprintf("API returned unexpected status %s", apiResp.Status())
-		if apiResp.Body != nil {
-			detail = fmt.Sprintf("%s. Response: %s", detail, string(apiResp.Body))
-		}
-		resp.Diagnostics.AddError("Unable to attach private firewall ruleset", detail)
+	if !utils.CheckResponse(&resp.Diagnostics, "Unable to attach private firewall ruleset", apiResp, http.StatusOK) {
 		return
 	}
 
@@ -154,11 +148,7 @@ func (r *serverPrivateFirewallRulesetResource) Read(ctx context.Context, req res
 		return
 	}
 	if apiResp.StatusCode() != http.StatusOK || apiResp.JSON200 == nil {
-		detail := fmt.Sprintf("API returned unexpected status %s", apiResp.Status())
-		if len(apiResp.Body) > 0 {
-			detail = fmt.Sprintf("%s. Response: %s", detail, string(apiResp.Body))
-		}
-		resp.Diagnostics.AddError("Unable to read private firewall ruleset relationships", detail)
+		resp.Diagnostics.AddError("Unable to read private firewall ruleset relationships", utils.APIErrorDetail(apiResp.StatusCode(), apiResp.Body))
 		return
 	}
 
@@ -220,14 +210,7 @@ func (r *serverPrivateFirewallRulesetResource) Delete(ctx context.Context, req r
 	if apiResp.StatusCode() == http.StatusNotFound {
 		return
 	}
-	if apiResp.StatusCode() != http.StatusOK {
-		detail := fmt.Sprintf("API returned unexpected status %s", apiResp.Status())
-		if apiResp.Body != nil {
-			detail = fmt.Sprintf("%s. Response: %s", detail, string(apiResp.Body))
-		}
-		resp.Diagnostics.AddError("Unable to detach private firewall ruleset", detail)
-		return
-	}
+	utils.CheckResponse(&resp.Diagnostics, "Unable to detach private firewall ruleset", apiResp, http.StatusOK)
 }
 
 func (r *serverPrivateFirewallRulesetResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {

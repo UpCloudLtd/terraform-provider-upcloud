@@ -159,11 +159,7 @@ func (r *managedObjectStorageUserAccessKeyResource) Create(ctx context.Context, 
 		)
 		return
 	}
-	if apiResp.StatusCode() != http.StatusCreated {
-		resp.Diagnostics.AddError(
-			"Unable to create managed object storage user access key",
-			objectStorageAPIErrorDetail(apiResp.ApplicationproblemJSONDefault, apiResp.Body),
-		)
+	if !utils.CheckResponse(&resp.Diagnostics, "Unable to create managed object storage user access key", apiResp, http.StatusCreated) {
 		return
 	}
 	if apiResp.JSON201 == nil {
@@ -193,11 +189,7 @@ func (r *managedObjectStorageUserAccessKeyResource) Create(ctx context.Context, 
 			)
 			return
 		}
-		if modResp.StatusCode() != http.StatusOK {
-			resp.Diagnostics.AddError(
-				"Unable to set managed object storage user access key status",
-				objectStorageAPIErrorDetail(modResp.ApplicationproblemJSONDefault, modResp.Body),
-			)
+		if !utils.CheckResponse(&resp.Diagnostics, "Unable to set managed object storage user access key status", modResp, http.StatusOK) {
 			return
 		}
 	}
@@ -261,11 +253,7 @@ func (r *managedObjectStorageUserAccessKeyResource) Read(ctx context.Context, re
 		resp.State.RemoveResource(ctx)
 		return
 	}
-	if apiResp.StatusCode() != http.StatusOK {
-		resp.Diagnostics.AddError(
-			"Unable to read managed object storage user access key details",
-			objectStorageAPIErrorDetail(apiResp.ApplicationproblemJSONDefault, apiResp.Body),
-		)
+	if !utils.CheckResponse(&resp.Diagnostics, "Unable to read managed object storage user access key details", apiResp, http.StatusOK) {
 		return
 	}
 	if apiResp.JSON200 == nil {
@@ -305,11 +293,7 @@ func (r *managedObjectStorageUserAccessKeyResource) Update(ctx context.Context, 
 		)
 		return
 	}
-	if apiResp.StatusCode() != http.StatusOK {
-		resp.Diagnostics.AddError(
-			"Unable to update managed object storage user access key",
-			objectStorageAPIErrorDetail(apiResp.ApplicationproblemJSONDefault, apiResp.Body),
-		)
+	if !utils.CheckResponse(&resp.Diagnostics, "Unable to update managed object storage user access key", apiResp, http.StatusOK) {
 		return
 	}
 	if apiResp.JSON200 == nil {
@@ -349,12 +333,8 @@ func (r *managedObjectStorageUserAccessKeyResource) Delete(ctx context.Context, 
 		)
 		return
 	}
-	if apiResp.StatusCode() != http.StatusNoContent && apiResp.StatusCode() != http.StatusNotFound {
-		resp.Diagnostics.AddError(
-			"Unable to delete managed object storage user access key",
-			objectStorageAPIErrorDetail(apiResp.ApplicationproblemJSONDefault, apiResp.Body),
-		)
-	}
+	utils.CheckResponse(&resp.Diagnostics, "Unable to delete managed object storage user access key", apiResp,
+		http.StatusNoContent, http.StatusNotFound)
 }
 
 func (r *managedObjectStorageUserAccessKeyResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {

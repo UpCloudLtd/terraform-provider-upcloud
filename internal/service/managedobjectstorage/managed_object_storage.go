@@ -436,7 +436,7 @@ func (r *managedObjectStorageResource) Create(ctx context.Context, req resource.
 	if apiResp.StatusCode() != http.StatusCreated || apiResp.JSON201 == nil {
 		resp.Diagnostics.AddError(
 			"Unable to create managed object storage",
-			fmt.Sprintf("Unexpected API status code %d: %s", apiResp.StatusCode(), string(apiResp.Body)),
+			utils.APIErrorDetail(apiResp.StatusCode(), apiResp.Body),
 		)
 		return
 	}
@@ -499,7 +499,7 @@ func (r *managedObjectStorageResource) Read(ctx context.Context, req resource.Re
 	if objstoResp.StatusCode() != http.StatusOK || objstoResp.JSON200 == nil {
 		resp.Diagnostics.AddError(
 			"Unable to read managed object storage details",
-			fmt.Sprintf("Unexpected API status code %d: %s", objstoResp.StatusCode(), string(objstoResp.Body)),
+			utils.APIErrorDetail(objstoResp.StatusCode(), objstoResp.Body),
 		)
 		return
 	}
@@ -569,7 +569,7 @@ func (r *managedObjectStorageResource) Update(ctx context.Context, req resource.
 		if intermResp.StatusCode() != http.StatusOK || intermResp.JSON200 == nil {
 			resp.Diagnostics.AddError(
 				"Unable to modify managed object storage",
-				fmt.Sprintf("Unexpected API status code %d: %s", intermResp.StatusCode(), string(intermResp.Body)),
+				utils.APIErrorDetail(intermResp.StatusCode(), intermResp.Body),
 			)
 			return
 		}
@@ -599,7 +599,7 @@ func (r *managedObjectStorageResource) Update(ctx context.Context, req resource.
 	if objstoResp.StatusCode() != http.StatusOK || objstoResp.JSON200 == nil {
 		resp.Diagnostics.AddError(
 			"Unable to modify managed object storage",
-			fmt.Sprintf("Unexpected API status code %d: %s", objstoResp.StatusCode(), string(objstoResp.Body)),
+			utils.APIErrorDetail(objstoResp.StatusCode(), objstoResp.Body),
 		)
 		return
 	}
@@ -640,11 +640,8 @@ func (r *managedObjectStorageResource) Delete(ctx context.Context, req resource.
 		return
 	}
 
-	if deleteResp.StatusCode() != http.StatusNoContent && deleteResp.StatusCode() != http.StatusAccepted && deleteResp.StatusCode() != http.StatusNotFound {
-		resp.Diagnostics.AddError(
-			"Unable to delete managed object storage",
-			fmt.Sprintf("Unexpected API status code %d: %s", deleteResp.StatusCode(), string(deleteResp.Body)),
-		)
+	if !utils.CheckResponse(&resp.Diagnostics, "Unable to delete managed object storage", deleteResp,
+		http.StatusNoContent, http.StatusAccepted, http.StatusNotFound) {
 		return
 	}
 

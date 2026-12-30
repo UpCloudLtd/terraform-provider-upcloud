@@ -1,17 +1,10 @@
 package database
 
 import (
-	"fmt"
-	"net/http"
-
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
 const integrationTypeDescription = "Type of the integration. Available types are `logs`, `prometheus` and `rsyslog`."
-
-func unexpectedStatusDetail(statusCode int, body []byte) string {
-	return fmt.Sprintf("Unexpected API status code %d (%s): %s", statusCode, http.StatusText(statusCode), string(body))
-}
 
 func propString(props map[string]any, key string) (string, bool) {
 	s, ok := props[key].(string)

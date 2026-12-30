@@ -214,7 +214,7 @@ func (r *managedObjectStoragePolicyResource) Create(ctx context.Context, req res
 	if apiResp.JSON201 == nil {
 		resp.Diagnostics.AddError(
 			"Unable to create managed object storage policy",
-			utils.ErrorDiagnosticDetail(fmt.Errorf("unexpected response: %s", apiResp.HTTPResponse.Status)),
+			utils.APIErrorDetail(apiResp.StatusCode(), apiResp.Body),
 		)
 		return
 	}
@@ -268,7 +268,7 @@ func (r *managedObjectStoragePolicyResource) Read(ctx context.Context, req resou
 		} else {
 			resp.Diagnostics.AddError(
 				"Unable to read managed object storage policy details",
-				utils.ErrorDiagnosticDetail(fmt.Errorf("unexpected response: %s", apiResp.HTTPResponse.Status)),
+				utils.APIErrorDetail(apiResp.StatusCode(), apiResp.Body),
 			)
 		}
 		return
@@ -321,7 +321,7 @@ func (r *managedObjectStoragePolicyResource) Update(ctx context.Context, req res
 		if apiResp.JSON201 == nil {
 			resp.Diagnostics.AddError(
 				"Unable to create managed object storage policy version",
-				utils.ErrorDiagnosticDetail(fmt.Errorf("unexpected response: %s", apiResp.HTTPResponse.Status)),
+				utils.APIErrorDetail(apiResp.StatusCode(), apiResp.Body),
 			)
 			return
 		}
@@ -338,7 +338,7 @@ func (r *managedObjectStoragePolicyResource) Update(ctx context.Context, req res
 	if readResp.JSON200 == nil {
 		resp.Diagnostics.AddError(
 			"Unable to read managed object storage policy details",
-			utils.ErrorDiagnosticDetail(fmt.Errorf("unexpected response: %s", readResp.HTTPResponse.Status)),
+			utils.APIErrorDetail(readResp.StatusCode(), readResp.Body),
 		)
 		return
 	}
@@ -373,11 +373,8 @@ func (r *managedObjectStoragePolicyResource) Delete(ctx context.Context, req res
 			"Unable to delete managed object storage policy",
 			utils.ErrorDiagnosticDetail(err),
 		)
-	} else if apiResp.StatusCode() < 200 || apiResp.StatusCode() >= 300 {
-		resp.Diagnostics.AddError(
-			"Unable to delete managed object storage policy",
-			objectStorageAPIErrorDetail(apiResp.ApplicationproblemJSONDefault, apiResp.Body),
-		)
+	} else {
+		utils.CheckSuccess(&resp.Diagnostics, "Unable to delete managed object storage policy", apiResp)
 	}
 }
 

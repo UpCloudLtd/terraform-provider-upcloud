@@ -603,8 +603,7 @@ func (r *kubernetesNodeGroupResource) Create(ctx context.Context, req resource.C
 	}
 
 	// The API responds with 200, while its schema declares 201.
-	if status := apiResp.StatusCode(); status != http.StatusOK && status != http.StatusCreated {
-		resp.Diagnostics.Append(kubernetesStatusError("Unable to create Kubernetes node group", apiResp.Status(), apiResp.Body)...)
+	if !utils.CheckResponse(&resp.Diagnostics, "Unable to create Kubernetes node group", apiResp, http.StatusOK, http.StatusCreated) {
 		return
 	}
 
@@ -663,7 +662,7 @@ func (r *kubernetesNodeGroupResource) Read(ctx context.Context, req resource.Rea
 	}
 
 	if apiResp.StatusCode() != http.StatusOK || apiResp.JSON200 == nil {
-		resp.Diagnostics.Append(kubernetesStatusError("Unable to read Kubernetes node group details", apiResp.Status(), apiResp.Body)...)
+		resp.Diagnostics.AddError("Unable to read Kubernetes node group details", utils.APIErrorDetail(apiResp.StatusCode(), apiResp.Body))
 		return
 	}
 
@@ -705,8 +704,7 @@ func (r *kubernetesNodeGroupResource) Update(ctx context.Context, req resource.U
 		return
 	}
 
-	if apiResp.StatusCode() >= http.StatusMultipleChoices {
-		resp.Diagnostics.Append(kubernetesStatusError("Unable to modify Kubernetes node group", apiResp.Status(), apiResp.Body)...)
+	if !utils.CheckSuccess(&resp.Diagnostics, "Unable to modify Kubernetes node group", apiResp) {
 		return
 	}
 
@@ -742,7 +740,7 @@ func (r *kubernetesNodeGroupResource) Delete(ctx context.Context, req resource.D
 		defer apiResp.Body.Close()
 		if apiResp.StatusCode >= http.StatusMultipleChoices {
 			body, _ := io.ReadAll(apiResp.Body)
-			resp.Diagnostics.Append(kubernetesStatusError("Unable to delete Kubernetes node group", apiResp.Status, body)...)
+			resp.Diagnostics.AddError("Unable to delete Kubernetes node group", utils.APIErrorDetail(apiResp.StatusCode, body))
 		}
 	}
 
@@ -1018,7 +1016,7 @@ func waitForNodeGroupRunning(ctx context.Context, client *v9.ClientWithResponses
 		case status >= http.StatusInternalServerError && serverErrors < nodeGroupMaxRetriesOnErrors:
 			serverErrors++
 		default:
-			return nil, kubernetesStatusError(summary, apiResp.Status(), apiResp.Body)
+			return nil, diag.Diagnostics{diag.NewErrorDiagnostic(summary, utils.APIErrorDetail(apiResp.StatusCode(), apiResp.Body))}
 		}
 
 		select {
@@ -1043,7 +1041,7 @@ func waitForNodeGroupToBeDeleted(ctx context.Context, client *v9.ClientWithRespo
 		}
 
 		if apiResp.StatusCode() != http.StatusOK || apiResp.JSON200 == nil {
-			return kubernetesStatusError(summary, apiResp.Status(), apiResp.Body)
+			return diag.Diagnostics{diag.NewErrorDiagnostic(summary, utils.APIErrorDetail(apiResp.StatusCode(), apiResp.Body))}
 		}
 
 		details := map[string]any{"resource": "node-group", "name": name}

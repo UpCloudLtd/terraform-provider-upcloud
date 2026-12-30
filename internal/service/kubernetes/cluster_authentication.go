@@ -361,16 +361,6 @@ func kubernetesError(summary string, err error) diag.Diagnostics {
 	return diags
 }
 
-func kubernetesStatusError(summary, status string, body []byte) diag.Diagnostics {
-	var diags diag.Diagnostics
-	detail := fmt.Sprintf("API returned unexpected status %s", status)
-	if len(body) > 0 {
-		detail = fmt.Sprintf("%s. Response: %s", detail, string(body))
-	}
-	diags.AddError(summary, detail)
-	return diags
-}
-
 func parseClusterUUID(value string) (uuid.UUID, diag.Diagnostics) {
 	var diags diag.Diagnostics
 	id, err := uuid.Parse(value)
@@ -421,8 +411,7 @@ func (r *kubernetesClusterAuthenticationResource) Create(ctx context.Context, re
 		resp.Diagnostics.Append(kubernetesError("Unable to create Kubernetes cluster authentication", err)...)
 		return
 	}
-	if apiResp.StatusCode() != http.StatusCreated {
-		resp.Diagnostics.Append(kubernetesStatusError("Unable to create Kubernetes cluster authentication", apiResp.Status(), apiResp.Body)...)
+	if !utils.CheckResponse(&resp.Diagnostics, "Unable to create Kubernetes cluster authentication", apiResp, http.StatusCreated) {
 		return
 	}
 
@@ -459,7 +448,7 @@ func (r *kubernetesClusterAuthenticationResource) Read(ctx context.Context, req 
 		return
 	}
 	if apiResp.StatusCode() != http.StatusOK || apiResp.JSON200 == nil {
-		resp.Diagnostics.Append(kubernetesStatusError("Unable to read Kubernetes cluster authentication", apiResp.Status(), apiResp.Body)...)
+		resp.Diagnostics.AddError("Unable to read Kubernetes cluster authentication", utils.APIErrorDetail(apiResp.StatusCode(), apiResp.Body))
 		return
 	}
 
@@ -496,8 +485,7 @@ func (r *kubernetesClusterAuthenticationResource) Update(ctx context.Context, re
 		resp.Diagnostics.Append(kubernetesError("Unable to update Kubernetes cluster authentication", err)...)
 		return
 	}
-	if apiResp.StatusCode() != http.StatusOK {
-		resp.Diagnostics.Append(kubernetesStatusError("Unable to update Kubernetes cluster authentication", apiResp.Status(), apiResp.Body)...)
+	if !utils.CheckResponse(&resp.Diagnostics, "Unable to update Kubernetes cluster authentication", apiResp, http.StatusOK) {
 		return
 	}
 
@@ -529,9 +517,7 @@ func (r *kubernetesClusterAuthenticationResource) Delete(ctx context.Context, re
 		resp.Diagnostics.Append(kubernetesError("Unable to delete Kubernetes cluster authentication", err)...)
 		return
 	}
-	if code := apiResp.StatusCode(); code >= http.StatusMultipleChoices && code != http.StatusNotFound {
-		resp.Diagnostics.Append(kubernetesStatusError("Unable to delete Kubernetes cluster authentication", apiResp.Status(), apiResp.Body)...)
-	}
+	utils.CheckSuccess(&resp.Diagnostics, "Unable to delete Kubernetes cluster authentication", apiResp, http.StatusNotFound)
 }
 
 func (r *kubernetesClusterAuthenticationResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {

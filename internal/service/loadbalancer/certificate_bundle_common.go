@@ -175,7 +175,7 @@ func (b *certificateBundleBase) create(ctx context.Context, apiReq v9.CreateLoad
 	if apiResp.StatusCode() != http.StatusCreated || apiResp.JSON201 == nil {
 		diags.AddError(
 			b.errorTitle("create"),
-			fmt.Sprintf("Unexpected API status code %d: %s", apiResp.StatusCode(), string(apiResp.Body)),
+			utils.APIErrorDetail(apiResp.StatusCode(), apiResp.Body),
 		)
 		return nil, diags
 	}
@@ -197,7 +197,7 @@ func (b *certificateBundleBase) modify(ctx context.Context, id types.String, api
 	if apiResp.StatusCode() != http.StatusOK || apiResp.JSON200 == nil {
 		diags.AddError(
 			b.errorTitle("modify"),
-			fmt.Sprintf("Unexpected API status code %d: %s", apiResp.StatusCode(), string(apiResp.Body)),
+			utils.APIErrorDetail(apiResp.StatusCode(), apiResp.Body),
 		)
 		return nil, diags
 	}
@@ -223,7 +223,7 @@ func (b *certificateBundleBase) get(ctx context.Context, id types.String) (*v9.L
 	if apiResp.StatusCode() != http.StatusOK || apiResp.JSON200 == nil {
 		diags.AddError(
 			b.errorTitle("read")+" details",
-			fmt.Sprintf("Unexpected API status code %d: %s", apiResp.StatusCode(), string(apiResp.Body)),
+			utils.APIErrorDetail(apiResp.StatusCode(), apiResp.Body),
 		)
 		return nil, diags
 	}
@@ -250,12 +250,8 @@ func (b *certificateBundleBase) Delete(ctx context.Context, req resource.DeleteR
 		return
 	}
 
-	if apiResp.StatusCode() != http.StatusNoContent && apiResp.StatusCode() != http.StatusAccepted && apiResp.StatusCode() != http.StatusNotFound {
-		resp.Diagnostics.AddError(
-			b.errorTitle("delete"),
-			fmt.Sprintf("Unexpected API status code %d: %s", apiResp.StatusCode(), string(apiResp.Body)),
-		)
-	}
+	utils.CheckResponse(&resp.Diagnostics, b.errorTitle("delete"), apiResp,
+		http.StatusNoContent, http.StatusAccepted, http.StatusNotFound)
 }
 
 // readCertificateBundle implements Read for certificate bundle resources. Type parameter M is the resource model.

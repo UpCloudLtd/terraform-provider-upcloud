@@ -3,6 +3,7 @@ package firewallruleset
 import (
 	"context"
 	"fmt"
+	"io"
 	"maps"
 	"net/http"
 	"sort"
@@ -453,7 +454,7 @@ func putRules(ctx context.Context, client *v9.ClientWithResponses, rulesetUUID u
 		return nil, fmt.Errorf("calling bulk PUT rules: %w", err)
 	}
 	if resp.StatusCode() != http.StatusOK {
-		return nil, fmt.Errorf("bulk PUT rules returned %s", resp.Status())
+		return nil, fmt.Errorf("bulk PUT rules: %s", utils.APIErrorDetail(resp.StatusCode(), resp.Body))
 	}
 	if resp.JSON200 == nil {
 		return nil, fmt.Errorf("bulk PUT rules returned no response body")
@@ -473,7 +474,7 @@ func readRules(ctx context.Context, client *v9.ClientWithResponses, rulesetUUID 
 		return nil, fmt.Errorf("listing rules: %w", err)
 	}
 	if resp.StatusCode() != http.StatusOK {
-		return nil, fmt.Errorf("list rules returned %s", resp.Status())
+		return nil, fmt.Errorf("list rules: %s", utils.APIErrorDetail(resp.StatusCode(), resp.Body))
 	}
 	if resp.JSON200 == nil {
 		return nil, fmt.Errorf("list rules returned no response body")
@@ -641,12 +642,7 @@ func (r *firewallRulesetResource) Create(ctx context.Context, req resource.Creat
 		resp.Diagnostics.AddError("Unable to create firewall ruleset", utils.ErrorDiagnosticDetail(err))
 		return
 	}
-	if apiResp.StatusCode() != http.StatusCreated {
-		detail := fmt.Sprintf("API returned unexpected status %s", apiResp.Status())
-		if apiResp.Body != nil {
-			detail = fmt.Sprintf("%s. Response: %s", detail, string(apiResp.Body))
-		}
-		resp.Diagnostics.AddError("Unable to create firewall ruleset", detail)
+	if !utils.CheckResponse(&resp.Diagnostics, "Unable to create firewall ruleset", apiResp, http.StatusCreated) {
 		return
 	}
 
@@ -659,8 +655,7 @@ func (r *firewallRulesetResource) Create(ctx context.Context, req resource.Creat
 			resp.Diagnostics.AddError("Unable to disable firewall ruleset after create", utils.ErrorDiagnosticDetail(err))
 			return
 		}
-		if patchResp.StatusCode() != http.StatusOK {
-			resp.Diagnostics.AddError("Unable to disable firewall ruleset after create", fmt.Sprintf("API returned unexpected status %s", patchResp.Status()))
+		if !utils.CheckResponse(&resp.Diagnostics, "Unable to disable firewall ruleset after create", patchResp, http.StatusOK) {
 			return
 		}
 		created = patchResp.JSON200
@@ -717,11 +712,7 @@ func (r *firewallRulesetResource) Read(ctx context.Context, req resource.ReadReq
 		resp.State.RemoveResource(ctx)
 		return
 	}
-	if apiResp.StatusCode() != http.StatusOK {
-		resp.Diagnostics.AddError(
-			"Unable to read firewall ruleset",
-			fmt.Sprintf("API returned unexpected status %s", apiResp.Status()),
-		)
+	if !utils.CheckResponse(&resp.Diagnostics, "Unable to read firewall ruleset", apiResp, http.StatusOK) {
 		return
 	}
 
@@ -775,11 +766,7 @@ func (r *firewallRulesetResource) Update(ctx context.Context, req resource.Updat
 		resp.Diagnostics.AddError("Unable to update firewall ruleset", utils.ErrorDiagnosticDetail(err))
 		return
 	}
-	if apiResp.StatusCode() != http.StatusOK {
-		resp.Diagnostics.AddError(
-			"Unable to update firewall ruleset",
-			fmt.Sprintf("API returned unexpected status %s", apiResp.Status()),
-		)
+	if !utils.CheckResponse(&resp.Diagnostics, "Unable to update firewall ruleset", apiResp, http.StatusOK) {
 		return
 	}
 
@@ -823,9 +810,10 @@ func (r *firewallRulesetResource) Delete(ctx context.Context, req resource.Delet
 		}()
 	}
 	if apiResp.StatusCode != http.StatusNoContent && apiResp.StatusCode != http.StatusNotFound {
+		body, _ := io.ReadAll(apiResp.Body)
 		resp.Diagnostics.AddError(
 			"Unable to delete firewall ruleset",
-			fmt.Sprintf("API returned unexpected status %s", apiResp.Status),
+			utils.APIErrorDetail(apiResp.StatusCode, body),
 		)
 	}
 }

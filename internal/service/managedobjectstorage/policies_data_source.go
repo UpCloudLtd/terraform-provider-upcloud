@@ -2,7 +2,6 @@ package managedobjectstorage
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/UpCloudLtd/terraform-provider-upcloud/internal/utils"
 	v9 "github.com/UpCloudLtd/upcloud-go-api/v9/pkg/upcloud"
@@ -144,7 +143,7 @@ func (d *managedObjectStoragePoliciesDataSource) Read(ctx context.Context, req d
 	if apiResp.JSON200 == nil {
 		resp.Diagnostics.AddError(
 			"Unable to read managed object-storage policies",
-			utils.ErrorDiagnosticDetail(fmt.Errorf("unexpected response: %s", apiResp.HTTPResponse.Status)),
+			utils.APIErrorDetail(apiResp.StatusCode(), apiResp.Body),
 		)
 		return
 	}

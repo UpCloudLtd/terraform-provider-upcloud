@@ -5,6 +5,14 @@ See updating [Changelog example here](https://keepachangelog.com/en/1.0.0/)
 
 ## [Unreleased]
 
+### Changed
+
+- Errors about unexpected API responses consistently include the status code, status text and response body.
+
+### Fixed
+
+- `upcloud_managed_object_storage_user`: report an error when the API rejects deleting the user, instead of removing the user from the state.
+
 ## [5.53.0] - 2026-12-30
 
 ### Added
