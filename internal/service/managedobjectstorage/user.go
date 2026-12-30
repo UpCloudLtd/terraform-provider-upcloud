@@ -2,7 +2,6 @@ package managedobjectstorage
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 
 	"github.com/UpCloudLtd/terraform-provider-upcloud/internal/utils"
@@ -135,7 +134,7 @@ func (r *managedObjectStorageUserResource) Create(ctx context.Context, req resou
 	if apiResp.JSON201 == nil {
 		resp.Diagnostics.AddError(
 			"Unable to create managed object storage user",
-			utils.ErrorDiagnosticDetail(fmt.Errorf("unexpected response: %s", apiResp.HTTPResponse.Status)),
+			utils.APIErrorDetail(apiResp.StatusCode(), apiResp.Body),
 		)
 		return
 	}
@@ -189,7 +188,7 @@ func (r *managedObjectStorageUserResource) Read(ctx context.Context, req resourc
 		} else {
 			resp.Diagnostics.AddError(
 				"Unable to read managed object storage user details",
-				utils.ErrorDiagnosticDetail(fmt.Errorf("unexpected response: %s", apiResp.HTTPResponse.Status)),
+				utils.APIErrorDetail(apiResp.StatusCode(), apiResp.Body),
 			)
 		}
 		return
@@ -227,13 +226,16 @@ func (r *managedObjectStorageUserResource) Delete(ctx context.Context, req resou
 		return
 	}
 
-	_, err = r.client.DeleteObjectStorageUserWithResponse(ctx, svcUUID, username)
+	apiResp, err := r.client.DeleteObjectStorageUserWithResponse(ctx, svcUUID, username)
 	if err != nil {
 		resp.Diagnostics.AddError(
 			"Unable to delete managed object storage user",
 			utils.ErrorDiagnosticDetail(err),
 		)
+		return
 	}
+	utils.CheckResponse(&resp.Diagnostics, "Unable to delete managed object storage user", apiResp,
+		http.StatusNoContent, http.StatusNotFound)
 }
 
 func (r *managedObjectStorageUserResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {

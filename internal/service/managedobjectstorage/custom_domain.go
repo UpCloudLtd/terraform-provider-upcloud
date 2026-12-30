@@ -2,7 +2,6 @@ package managedobjectstorage
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 
 	"github.com/UpCloudLtd/terraform-provider-upcloud/internal/utils"
@@ -122,11 +121,7 @@ func (r *managedObjectStorageCustomDomainResource) Create(ctx context.Context, r
 		)
 		return
 	}
-	if apiResp.StatusCode() != http.StatusCreated {
-		resp.Diagnostics.AddError(
-			"Unable to create managed object storage custom domain",
-			fmt.Sprintf("API returned unexpected status %s", apiResp.Status()),
-		)
+	if !utils.CheckResponse(&resp.Diagnostics, "Unable to create managed object storage custom domain", apiResp, http.StatusCreated) {
 		return
 	}
 
@@ -172,11 +167,7 @@ func (r *managedObjectStorageCustomDomainResource) Read(ctx context.Context, req
 		resp.State.RemoveResource(ctx)
 		return
 	}
-	if apiResp.StatusCode() != http.StatusOK {
-		resp.Diagnostics.AddError(
-			"Unable to read managed object storage custom domain details",
-			fmt.Sprintf("API returned unexpected status %s", apiResp.Status()),
-		)
+	if !utils.CheckResponse(&resp.Diagnostics, "Unable to read managed object storage custom domain details", apiResp, http.StatusOK) {
 		return
 	}
 
@@ -223,11 +214,7 @@ func (r *managedObjectStorageCustomDomainResource) Update(ctx context.Context, r
 		)
 		return
 	}
-	if apiResp.StatusCode() != http.StatusOK {
-		resp.Diagnostics.AddError(
-			"Unable to modify managed object storage custom domain",
-			fmt.Sprintf("API returned unexpected status %s", apiResp.Status()),
-		)
+	if !utils.CheckResponse(&resp.Diagnostics, "Unable to modify managed object storage custom domain", apiResp, http.StatusOK) {
 		return
 	}
 
@@ -265,12 +252,7 @@ func (r *managedObjectStorageCustomDomainResource) Delete(ctx context.Context, r
 		)
 		return
 	}
-	if apiResp.StatusCode() != http.StatusNoContent {
-		resp.Diagnostics.AddError(
-			"Unable to delete managed object storage custom domain",
-			fmt.Sprintf("API returned unexpected status %s", apiResp.Status()),
-		)
-	}
+	utils.CheckResponse(&resp.Diagnostics, "Unable to delete managed object storage custom domain", apiResp, http.StatusNoContent)
 }
 
 func (r *managedObjectStorageCustomDomainResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {

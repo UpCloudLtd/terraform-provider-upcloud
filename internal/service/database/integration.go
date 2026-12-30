@@ -216,7 +216,7 @@ func (r *integrationResource) Create(ctx context.Context, req resource.CreateReq
 	}
 
 	if apiResp.StatusCode() != http.StatusCreated || apiResp.JSON201 == nil || apiResp.JSON201.Uuid == nil {
-		resp.Diagnostics.AddError("Unable to create integration", unexpectedStatusDetail(apiResp.StatusCode(), apiResp.Body))
+		resp.Diagnostics.AddError("Unable to create integration", utils.APIErrorDetail(apiResp.StatusCode(), apiResp.Body))
 		return
 	}
 
@@ -249,7 +249,7 @@ func (r *integrationResource) Read(ctx context.Context, req resource.ReadRequest
 	}
 
 	if apiResp.StatusCode() != http.StatusOK || apiResp.JSON200 == nil {
-		resp.Diagnostics.AddError("Unable to read integration", unexpectedStatusDetail(apiResp.StatusCode(), apiResp.Body))
+		resp.Diagnostics.AddError("Unable to read integration", utils.APIErrorDetail(apiResp.StatusCode(), apiResp.Body))
 		return
 	}
 
@@ -307,8 +307,7 @@ func (r *integrationResource) Update(ctx context.Context, req resource.UpdateReq
 		return
 	}
 
-	if apiResp.StatusCode() != http.StatusOK {
-		resp.Diagnostics.AddError("Unable to modify integration", unexpectedStatusDetail(apiResp.StatusCode(), apiResp.Body))
+	if !utils.CheckResponse(&resp.Diagnostics, "Unable to modify integration", apiResp, http.StatusOK) {
 		return
 	}
 
@@ -334,9 +333,7 @@ func (r *integrationResource) Delete(ctx context.Context, req resource.DeleteReq
 		return
 	}
 
-	if status := apiResp.StatusCode(); (status < 200 || status >= 300) && status != http.StatusNotFound {
-		resp.Diagnostics.AddError("Unable to delete integration", unexpectedStatusDetail(status, apiResp.Body))
-	}
+	utils.CheckSuccess(&resp.Diagnostics, "Unable to delete integration", apiResp, http.StatusNotFound)
 }
 
 func (r *integrationResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {

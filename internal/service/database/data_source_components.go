@@ -2,7 +2,6 @@ package database
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 
 	"github.com/UpCloudLtd/terraform-provider-upcloud/internal/utils"
@@ -100,7 +99,7 @@ func (d *componentsDataSource) Read(ctx context.Context, req datasource.ReadRequ
 	}
 
 	if apiResp.StatusCode() != http.StatusOK || apiResp.JSON200 == nil {
-		resp.Diagnostics.AddError("Unable to read managed database details", fmt.Sprintf("Unexpected API status code %d: %s", apiResp.StatusCode(), string(apiResp.Body)))
+		resp.Diagnostics.AddError("Unable to read managed database details", utils.APIErrorDetail(apiResp.StatusCode(), apiResp.Body))
 		return
 	}
 

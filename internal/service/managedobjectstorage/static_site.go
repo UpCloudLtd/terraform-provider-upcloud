@@ -239,13 +239,6 @@ func parseServiceUUID(raw string) (uuid.UUID, error) {
 	return uuid.Parse(raw)
 }
 
-func diagUnexpectedStatus(respDiags *diag.Diagnostics, action string, status int, body []byte) {
-	respDiags.AddError(
-		fmt.Sprintf("Unable to %s managed object storage static site", action),
-		fmt.Sprintf("Unexpected API status code %d: %s", status, string(body)),
-	)
-}
-
 func (r *managedObjectStorageStaticSiteResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	var data staticSiteModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &data)...)
@@ -308,8 +301,7 @@ func (r *managedObjectStorageStaticSiteResource) Create(ctx context.Context, req
 		)
 		return
 	}
-	if created.StatusCode() != http.StatusCreated {
-		diagUnexpectedStatus(&resp.Diagnostics, "create", created.StatusCode(), created.Body)
+	if !utils.CheckResponse(&resp.Diagnostics, "Unable to create managed object storage static site", created, http.StatusCreated) {
 		return
 	}
 
@@ -372,7 +364,10 @@ func (r *managedObjectStorageStaticSiteResource) Read(ctx context.Context, req r
 	}
 
 	if site.StatusCode() != http.StatusOK || site.JSON200 == nil {
-		diagUnexpectedStatus(&resp.Diagnostics, "read", site.StatusCode(), site.Body)
+		resp.Diagnostics.AddError(
+			"Unable to read managed object storage static site",
+			utils.APIErrorDetail(site.StatusCode(), site.Body),
+		)
 		return
 	}
 
@@ -455,7 +450,10 @@ func (r *managedObjectStorageStaticSiteResource) Update(ctx context.Context, req
 	}
 
 	if updated.StatusCode() != http.StatusOK || updated.JSON200 == nil {
-		diagUnexpectedStatus(&resp.Diagnostics, "modify", updated.StatusCode(), updated.Body)
+		resp.Diagnostics.AddError(
+			"Unable to modify managed object storage static site",
+			utils.APIErrorDetail(updated.StatusCode(), updated.Body),
+		)
 		return
 	}
 
@@ -493,9 +491,8 @@ func (r *managedObjectStorageStaticSiteResource) Delete(ctx context.Context, req
 		return
 	}
 
-	if deleted.StatusCode() != http.StatusNoContent && deleted.StatusCode() != http.StatusNotFound {
-		diagUnexpectedStatus(&resp.Diagnostics, "delete", deleted.StatusCode(), deleted.Body)
-	}
+	utils.CheckResponse(&resp.Diagnostics, "Unable to delete managed object storage static site", deleted,
+		http.StatusNoContent, http.StatusNotFound)
 }
 
 func (r *managedObjectStorageStaticSiteResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {

@@ -2,7 +2,6 @@ package managedobjectstorage
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 
 	"github.com/UpCloudLtd/terraform-provider-upcloud/internal/utils"
@@ -105,16 +104,6 @@ func setBucketValues(data *bucketModel, detail *v9.ObjectStorage2BucketDetailRes
 	data.TotalSizeBytes = types.Int64Value(totalSize)
 }
 
-func objectStorageAPIErrorDetail(prob *v9.ObjectStorage2ErrorResponse, body []byte) string {
-	if prob != nil {
-		return fmt.Sprintf("%s (HTTP %d, type=%s, correlation_id=%s)", prob.Title, prob.Status, prob.Type, prob.CorrelationId)
-	}
-	if len(body) > 0 {
-		return string(body)
-	}
-	return "unexpected API response"
-}
-
 func (r *managedObjectStorageBucketResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	var data bucketModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &data)...)
@@ -147,7 +136,7 @@ func (r *managedObjectStorageBucketResource) Create(ctx context.Context, req res
 	if apiResp.StatusCode() != http.StatusCreated || apiResp.JSON201 == nil {
 		resp.Diagnostics.AddError(
 			"Unable to create managed object storage bucket",
-			objectStorageAPIErrorDetail(apiResp.ApplicationproblemJSONDefault, apiResp.Body),
+			utils.APIErrorDetail(apiResp.StatusCode(), apiResp.Body),
 		)
 		return
 	}
@@ -190,18 +179,7 @@ func getBucket(ctx context.Context, serviceUUID, name string, client *v9.ClientW
 			)
 			return nil, diags
 		}
-		if apiResp.StatusCode() == http.StatusNotFound {
-			diags.AddError(
-				"Unable to read managed object storage buckets",
-				objectStorageAPIErrorDetail(apiResp.ApplicationproblemJSONDefault, apiResp.Body),
-			)
-			return nil, diags
-		}
-		if apiResp.StatusCode() != http.StatusOK {
-			diags.AddError(
-				"Unable to read managed object storage buckets",
-				objectStorageAPIErrorDetail(apiResp.ApplicationproblemJSONDefault, apiResp.Body),
-			)
+		if !utils.CheckResponse(&diags, "Unable to read managed object storage buckets", apiResp, http.StatusOK) {
 			return nil, diags
 		}
 		if apiResp.JSON200 == nil {
@@ -320,11 +298,8 @@ func (r *managedObjectStorageBucketResource) Delete(ctx context.Context, req res
 			"Unable to delete managed object storage bucket",
 			utils.ErrorDiagnosticDetail(err),
 		)
-	} else if apiResp.StatusCode() < 200 || apiResp.StatusCode() >= 300 {
-		resp.Diagnostics.AddError(
-			"Unable to delete managed object storage bucket",
-			objectStorageAPIErrorDetail(apiResp.ApplicationproblemJSONDefault, apiResp.Body),
-		)
+	} else {
+		utils.CheckSuccess(&resp.Diagnostics, "Unable to delete managed object storage bucket", apiResp)
 	}
 
 	if err := r.client.WaitForObjectStorageBucketDeletion(ctx, serviceUUID, name); err != nil {

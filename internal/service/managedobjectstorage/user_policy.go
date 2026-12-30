@@ -2,7 +2,6 @@ package managedobjectstorage
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 
 	"github.com/UpCloudLtd/terraform-provider-upcloud/internal/utils"
@@ -114,7 +113,7 @@ func (r *managedObjectStorageUserPolicyResource) Create(ctx context.Context, req
 	if apiResp.StatusCode() >= http.StatusBadRequest {
 		resp.Diagnostics.AddError(
 			"Unable to create managed object storage user policy",
-			fmt.Sprintf("API returned status %s", apiResp.Status()),
+			utils.APIErrorDetail(apiResp.StatusCode(), apiResp.Body),
 		)
 		return
 	}
@@ -181,7 +180,7 @@ func (r *managedObjectStorageUserPolicyResource) Read(ctx context.Context, req r
 	if apiResp.JSON200 == nil {
 		resp.Diagnostics.AddError(
 			"Unable to read managed object storage user policies",
-			fmt.Sprintf("API returned status %s", apiResp.Status()),
+			utils.APIErrorDetail(apiResp.StatusCode(), apiResp.Body),
 		)
 		return
 	}
@@ -226,12 +225,8 @@ func (r *managedObjectStorageUserPolicyResource) Delete(ctx context.Context, req
 		)
 		return
 	}
-	if apiResp.StatusCode() != http.StatusNoContent && apiResp.StatusCode() != http.StatusNotFound {
-		resp.Diagnostics.AddError(
-			"Unable to delete managed object storage user policy",
-			objectStorageAPIErrorDetail(apiResp.ApplicationproblemJSONDefault, apiResp.Body),
-		)
-	}
+	utils.CheckResponse(&resp.Diagnostics, "Unable to delete managed object storage user policy", apiResp,
+		http.StatusNoContent, http.StatusNotFound)
 }
 
 func (r *managedObjectStorageUserPolicyResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {

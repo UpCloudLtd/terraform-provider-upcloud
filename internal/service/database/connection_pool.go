@@ -2,7 +2,6 @@ package database
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 
 	"github.com/UpCloudLtd/terraform-provider-upcloud/internal/utils"
@@ -156,7 +155,7 @@ func (r *connectionPoolResource) Create(ctx context.Context, req resource.Create
 	if apiResp.StatusCode() != http.StatusCreated || apiResp.JSON201 == nil {
 		resp.Diagnostics.AddError(
 			"Unable to create connection pool",
-			fmt.Sprintf("Unexpected API status code %d: %s", apiResp.StatusCode(), string(apiResp.Body)),
+			utils.APIErrorDetail(apiResp.StatusCode(), apiResp.Body),
 		)
 		return
 	}
@@ -214,7 +213,7 @@ func (r *connectionPoolResource) Read(ctx context.Context, req resource.ReadRequ
 	if apiResp.StatusCode() != http.StatusOK || apiResp.JSON200 == nil {
 		resp.Diagnostics.AddError(
 			"Unable to read connection pool",
-			fmt.Sprintf("Unexpected API status code %d: %s", apiResp.StatusCode(), string(apiResp.Body)),
+			utils.APIErrorDetail(apiResp.StatusCode(), apiResp.Body),
 		)
 		return
 	}
@@ -268,7 +267,7 @@ func (r *connectionPoolResource) Update(ctx context.Context, req resource.Update
 	if apiResp.StatusCode() != http.StatusOK || apiResp.JSON200 == nil {
 		resp.Diagnostics.AddError(
 			"Unable to modify connection pool",
-			fmt.Sprintf("Unexpected API status code %d: %s", apiResp.StatusCode(), string(apiResp.Body)),
+			utils.APIErrorDetail(apiResp.StatusCode(), apiResp.Body),
 		)
 		return
 	}
@@ -303,11 +302,8 @@ func (r *connectionPoolResource) Delete(ctx context.Context, req resource.Delete
 			"Unable to delete connection pool",
 			utils.ErrorDiagnosticDetail(err),
 		)
-	} else if apiResp.StatusCode() < 200 || apiResp.StatusCode() >= 300 {
-		resp.Diagnostics.AddError(
-			"Unable to delete connection pool",
-			fmt.Sprintf("Unexpected API status code %d: %s", apiResp.StatusCode(), string(apiResp.Body)),
-		)
+	} else {
+		utils.CheckSuccess(&resp.Diagnostics, "Unable to delete connection pool", apiResp)
 	}
 }
 

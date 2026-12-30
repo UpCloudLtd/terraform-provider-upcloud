@@ -373,7 +373,7 @@ func createDatabaseFromRequest(ctx context.Context, req v9.CreateDatabaseJSONReq
 	if apiResp.StatusCode() != http.StatusCreated || apiResp.JSON201 == nil || apiResp.JSON201.Uuid == nil {
 		diags.AddError(
 			"Unable to create database",
-			fmt.Sprintf("Unexpected API status code %d: %s", apiResp.StatusCode(), string(apiResp.Body)),
+			utils.APIErrorDetail(apiResp.StatusCode(), apiResp.Body),
 		)
 		return nil, diags
 	}
@@ -436,7 +436,7 @@ func cloneDatabase(ctx context.Context, data *databaseCommonModel, createReq v9.
 	if apiResp.StatusCode() != http.StatusCreated || apiResp.JSON201 == nil || apiResp.JSON201.Uuid == nil {
 		diags.AddError(
 			"Unable to clone database",
-			fmt.Sprintf("Unexpected API status code %d: %s", apiResp.StatusCode(), string(apiResp.Body)),
+			utils.APIErrorDetail(apiResp.StatusCode(), apiResp.Body),
 		)
 		return nil, diags
 	}
@@ -571,7 +571,7 @@ func readDatabase(ctx context.Context, data *databaseCommonModel, componentPlan 
 	if apiResp.StatusCode() != http.StatusOK || apiResp.JSON200 == nil {
 		diags.AddError(
 			"Unable to read managed database details",
-			fmt.Sprintf("Unexpected API status code %d: %s", apiResp.StatusCode(), string(apiResp.Body)),
+			utils.APIErrorDetail(apiResp.StatusCode(), apiResp.Body),
 		)
 		return nil, diags
 	}
@@ -789,7 +789,7 @@ func updateDatabase(ctx context.Context, state, plan, config *databaseCommonMode
 		if apiResp.StatusCode() != http.StatusOK || apiResp.JSON200 == nil {
 			respDiagnostics.AddError(
 				"Unable to modify managed database",
-				fmt.Sprintf("Unexpected API status code %d: %s", apiResp.StatusCode(), string(apiResp.Body)),
+				utils.APIErrorDetail(apiResp.StatusCode(), apiResp.Body),
 			)
 			return nil, newVersion, respDiagnostics
 		}
@@ -840,7 +840,7 @@ func updatePowered(ctx context.Context, data *databaseCommonModel, client *v9.Cl
 	if apiResp.StatusCode() != http.StatusOK || apiResp.JSON200 == nil {
 		diags.AddError(
 			"Unable to modify managed database powered state",
-			fmt.Sprintf("Unexpected API status code %d: %s", apiResp.StatusCode(), string(apiResp.Body)),
+			utils.APIErrorDetail(apiResp.StatusCode(), apiResp.Body),
 		)
 	}
 
@@ -906,7 +906,7 @@ func getDatabaseTaskByUUID(ctx context.Context, client *v9.ClientWithResponses, 
 		return nil, err
 	}
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("unexpected API status code %d: %s", resp.StatusCode, string(body))
+		return nil, errors.New(utils.APIErrorDetail(resp.StatusCode, body))
 	}
 
 	var task v9.DatabaseServiceTaskDetailsResponse
@@ -990,7 +990,7 @@ func runDatabaseUpgradeCheck(ctx context.Context, client *v9.ClientWithResponses
 	if apiResp.StatusCode() != http.StatusCreated || apiResp.JSON201 == nil {
 		diags.AddError(
 			"Unable to run managed database upgrade check",
-			fmt.Sprintf("Unexpected API status code %d: %s", apiResp.StatusCode(), string(apiResp.Body)),
+			utils.APIErrorDetail(apiResp.StatusCode(), apiResp.Body),
 		)
 		return diags
 	}
@@ -1042,7 +1042,7 @@ func updateVersion(ctx context.Context, uuidStr, newVersion string, powered bool
 	if apiResp.StatusCode() != http.StatusCreated || apiResp.JSON201 == nil {
 		diags.AddError(
 			"Unable to upgrade managed database version",
-			fmt.Sprintf("Unexpected API status code %d: %s", apiResp.StatusCode(), string(apiResp.Body)),
+			utils.APIErrorDetail(apiResp.StatusCode(), apiResp.Body),
 		)
 	}
 
@@ -1113,7 +1113,7 @@ func pollDatabaseWithInterval(ctx context.Context, client *v9.ClientWithResponse
 			}
 			diags.AddError(
 				"Unable to get database details while waiting for state",
-				fmt.Sprintf("Unexpected API status code %d: %s", apiResp.StatusCode(), string(apiResp.Body)),
+				utils.APIErrorDetail(apiResp.StatusCode(), apiResp.Body),
 			)
 			return nil, diags
 		case apiResp.StatusCode() >= http.StatusInternalServerError:
@@ -1128,7 +1128,7 @@ func pollDatabaseWithInterval(ctx context.Context, client *v9.ClientWithResponse
 		case apiResp.StatusCode() != http.StatusOK:
 			diags.AddError(
 				"Unable to get database details while waiting for state",
-				fmt.Sprintf("Unexpected API status code %d: %s", apiResp.StatusCode(), string(apiResp.Body)),
+				utils.APIErrorDetail(apiResp.StatusCode(), apiResp.Body),
 			)
 			return nil, diags
 		case apiResp.JSON200 == nil:
@@ -1210,11 +1210,7 @@ func deleteDatabase(ctx context.Context, client *v9.ClientWithResponses, id stri
 		)
 		return diags
 	}
-	if apiResp.StatusCode() != http.StatusNoContent {
-		diags.AddError(
-			"Unable to delete managed database",
-			fmt.Sprintf("Unexpected API status code %d: %s", apiResp.StatusCode(), string(apiResp.Body)),
-		)
+	if !utils.CheckResponse(&diags, "Unable to delete managed database", apiResp, http.StatusNoContent) {
 		return diags
 	}
 
