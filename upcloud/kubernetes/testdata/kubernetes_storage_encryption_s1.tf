@@ -14,7 +14,7 @@ variable "network_cidr_data_at_rest" {
 }
 
 variable "network_cidr_none" {
-  default = "172.23.61.0/24"
+  default = "172.23.63.0/24"
   type    = string
 }
 

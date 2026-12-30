@@ -74,7 +74,7 @@ func TestEndToEndKubernetes_PublicNodePort(t *testing.T) {
 }
 
 func TestEndToEndKubernetes_PrivateLoadBalancer(t *testing.T) {
-	testEndToEndKubernetes(t, "172.23.48.0/24", true)
+	testEndToEndKubernetes(t, "172.23.49.0/24", true)
 }
 
 func TestEndToEndKubernetes_Authentication(t *testing.T) {
