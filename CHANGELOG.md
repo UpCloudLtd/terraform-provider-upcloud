@@ -5,6 +5,8 @@ See updating [Changelog example here](https://keepachangelog.com/en/1.0.0/)
 
 ## [Unreleased]
 
+## [5.53.0] - 2026-12-30
+
 ### Added
 
 - `upcloud_ip_address_ptr_record`: new resource for managing the reverse DNS (PTR) record of a public IP address. The default PTR record is restored when the resource is destroyed.
@@ -1417,7 +1419,8 @@ Updated upcloud-go-api, added build/CI scripts, and repackaged 0.1.0 as 1.0.0.
 - resource_upcloud_firewall_rule removed and replaced by resource_upcloud_firewall_rules
 - resource_upcloud_zone removed and replaced by zone and zones datasources
 
-[Unreleased]: https://github.com/UpCloudLtd/terraform-provider-upcloud/compare/v5.52.0...HEAD
+[Unreleased]: https://github.com/UpCloudLtd/terraform-provider-upcloud/compare/v5.53.0...HEAD
+[5.53.0]: https://github.com/UpCloudLtd/terraform-provider-upcloud/compare/v5.52.0...v5.53.0
 [5.52.0]: https://github.com/UpCloudLtd/terraform-provider-upcloud/compare/v5.51.1...v5.52.0
 [5.51.1]: https://github.com/UpCloudLtd/terraform-provider-upcloud/compare/v5.51.0...v5.51.1
 [5.51.0]: https://github.com/UpCloudLtd/terraform-provider-upcloud/compare/v5.50.1...v5.51.0
