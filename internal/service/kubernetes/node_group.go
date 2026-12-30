@@ -886,7 +886,8 @@ func setNodeGroupStorageEncryption(current types.String, apiValue *v9.Kubernetes
 		return types.StringValue(string(value))
 	}
 
-	if current.IsUnknown() || current.IsNull() {
+	// Replace empty string and unknown values with null. Validation does not allow empty strings for storage encryption, so empty strings value should be coming from state instead of the config.
+	if current.ValueString() == "" {
 		return types.StringNull()
 	}
 

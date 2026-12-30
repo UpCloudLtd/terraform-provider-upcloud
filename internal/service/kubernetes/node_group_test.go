@@ -44,6 +44,12 @@ func TestReconcileNodeGroupStorageEncryption(t *testing.T) {
 			apiValue: nil,
 			expected: types.StringNull(),
 		},
+		{
+			name:     "replaces legacy empty string with null",
+			current:  types.StringValue(""),
+			apiValue: nil,
+			expected: types.StringNull(),
+		},
 	}
 
 	for _, tt := range tests {
