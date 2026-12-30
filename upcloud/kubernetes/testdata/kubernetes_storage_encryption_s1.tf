@@ -3,13 +3,18 @@ variable "basename" {
   type    = string
 }
 
-variable "zone1" {
+variable "zone" {
   default = "es-mad1"
   type    = string
 }
 
-variable "zone2" {
-  default = "fi-hel2"
+variable "network_cidr_data_at_rest" {
+  default = "172.23.51.0/24"
+  type    = string
+}
+
+variable "network_cidr_none" {
+  default = "172.23.61.0/24"
   type    = string
 }
 
@@ -19,11 +24,11 @@ resource "upcloud_router" "data-at-rest" {
 
 resource "upcloud_network" "data-at-rest" {
   name   = "${var.basename}network"
-  zone   = var.zone1
+  zone   = var.zone
   router = upcloud_router.data-at-rest.id
 
   ip_network {
-    address = "172.23.51.0/24"
+    address = var.network_cidr_data_at_rest
     dhcp    = true
     family  = "IPv4"
   }
@@ -33,7 +38,7 @@ resource "upcloud_kubernetes_cluster" "data-at-rest" {
   name                    = "${var.basename}cluster"
   network                 = upcloud_network.data-at-rest.id
   storage_encryption      = "data-at-rest"
-  zone                    = var.zone1
+  zone                    = var.zone
   control_plane_ip_filter = ["0.0.0.0/0"]
 }
 
@@ -50,11 +55,11 @@ resource "upcloud_router" "none" {
 
 resource "upcloud_network" "none" {
   name   = "${var.basename}network2"
-  zone   = var.zone2
+  zone   = var.zone
   router = upcloud_router.none.id
 
   ip_network {
-    address = "172.23.61.0/24"
+    address = var.network_cidr_none
     dhcp    = true
     family  = "IPv4"
   }
@@ -63,7 +68,7 @@ resource "upcloud_network" "none" {
 resource "upcloud_kubernetes_cluster" "none" {
   name                    = "${var.basename}cluster2"
   network                 = upcloud_network.none.id
-  zone                    = var.zone2
+  zone                    = var.zone
   control_plane_ip_filter = ["0.0.0.0/0"]
 }
 
@@ -75,4 +80,11 @@ resource "upcloud_kubernetes_node_group" "none" {
 
   // This should not cause inconsistency in the plan as the node group was created with default storage_encryption setting that in practice matches the value defined here.
   storage_encryption = "none"
+}
+
+resource "upcloud_kubernetes_node_group" "unset" {
+  cluster    = resource.upcloud_kubernetes_cluster.none.id
+  node_count = 0
+  name       = "unset"
+  plan       = "1xCPU-2GB"
 }

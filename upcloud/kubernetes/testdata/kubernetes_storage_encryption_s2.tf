@@ -8,6 +8,16 @@ variable "zone" {
   type    = string
 }
 
+variable "network_cidr_data_at_rest" {
+  default = "172.23.51.0/24"
+  type    = string
+}
+
+variable "network_cidr_none" {
+  default = "172.23.61.0/24"
+  type    = string
+}
+
 resource "upcloud_router" "data-at-rest" {
   name = "${var.basename}router"
 }
@@ -18,7 +28,7 @@ resource "upcloud_network" "data-at-rest" {
   router = upcloud_router.data-at-rest.id
 
   ip_network {
-    address = "172.23.51.0/24"
+    address = var.network_cidr_data_at_rest
     dhcp    = true
     family  = "IPv4"
   }
@@ -52,7 +62,7 @@ resource "upcloud_network" "none" {
   router = upcloud_router.none.id
 
   ip_network {
-    address = "172.23.61.0/24"
+    address = var.network_cidr_none
     dhcp    = true
     family  = "IPv4"
   }
@@ -71,5 +81,12 @@ resource "upcloud_kubernetes_node_group" "none" {
   name       = "small"
   plan       = "1xCPU-2GB"
 
-  // Removed storage_encryption for import
+  // storage_encryption is not configured: the previous value, if any, should be kept without changes.
+}
+
+resource "upcloud_kubernetes_node_group" "unset" {
+  cluster    = resource.upcloud_kubernetes_cluster.none.id
+  node_count = 0
+  name       = "unset"
+  plan       = "1xCPU-2GB"
 }
