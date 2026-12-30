@@ -104,6 +104,8 @@ acceptance tests.
 make testacc TESTARGS='-run=TestAccUpCloudServer_*'
 ```
 
+When the `CI` environment variable is defined, as it is in GitHub Actions, each acceptance test waits for a random time of up to 45 seconds before it starts. This avoids parallel tests creating all their resources at the same moment. The delay is implemented in `TestAccPreCheck`, so call that function in the `PreCheck` of new acceptance tests.
+
 ### CI acceptance test matrix (pull requests)
 
 Terraform pull request workflows run acceptance tests in a matrix (`make testacc-<product>`, plus `make test` as `unittests`). Which matrix legs run for a given PR is decided from the changed file list using:
