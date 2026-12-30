@@ -196,7 +196,7 @@ func (r *ipAddressPTRRecordResource) restoreDefaultPTRRecord(ctx context.Context
 }
 
 // defaultPTRRecord returns the PTR record that UpCloud sets for new public IP addresses. For example,
-// `185-70-197-194.pl-waw1.upcloud.host` for IPv4 and `e0a4-b3ff-fe19-512f.v6.pl-waw1.upcloud.host`
+// `192-0-2-10.pl-waw1.upcloud.host` for IPv4 and `d4a0-b1ff-fe0c-1234.v6.pl-waw1.upcloud.host`
 // for IPv6, where only the interface identifier (last 64 bits) of the address is included.
 func defaultPTRRecord(address, zone string) (string, error) {
 	addr, err := netip.ParseAddr(address)
