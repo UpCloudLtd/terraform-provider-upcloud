@@ -32,6 +32,7 @@ resource "upcloud_kubernetes_cluster" "main" {
   fetch_kubeconfig        = true
   name                    = "${var.basename}cluster"
   network                 = upcloud_network.main.id
+  storage_encryption      = "none"
   version                 = var.ver
   zone                    = var.zone
 }

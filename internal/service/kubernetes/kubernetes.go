@@ -15,7 +15,7 @@ const (
 	clientCertificateDescription        = "TLS authentication client certificate, encoded (PEM)."
 	clientKeyDescription                = "Key to pair with `client_certificate`, encoded (PEM)."
 	clusterCACertificateDescription     = "TLS authentication root certificate bundle, encoded (PEM)."
-	clusterStorageEncryptionDescription = "Set default storage encryption strategy for all nodes in the cluster. The only valid value is `data-at-rest`. If not set, storage encryption is not enabled for the cluster."
+	clusterStorageEncryptionDescription = "Set default storage encryption strategy for all nodes in the cluster. Valid values are `data-at-rest` and `none`. If not set, storage encryption is not enabled for the cluster."
 	controlPlaneIPFilterDescription     = "IP addresses or IP ranges in CIDR format which are allowed to access the cluster control plane. To allow access from any source, use `[\"0.0.0.0/0\"]`. To deny access from all sources, use `[]`. Values set here do not restrict access to node groups or exposed Kubernetes services."
 	hostDescription                     = "Hostname of the cluster API. Defined as URI."
 	fetchKubeconfigDescription          = "Fetch the cluster kubeconfig and connection details into the `kubeconfig` attribute. Note that this stores the cluster credentials in the Terraform state. Consider using the `upcloud_kubernetes_cluster` ephemeral resource instead to keep the credentials out of the state. Defaults to `false`."
