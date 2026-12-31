@@ -7,12 +7,13 @@ See updating [Changelog example here](https://keepachangelog.com/en/1.0.0/)
 
 ### Changed
 
-- upcloud_kubernetes_cluster, upcloud_kubernetes_node_group: document the default behavior of `storage_encryption`, and remove `none` from the documented valid values of the cluster field, as the provider does not accept it.
+- upcloud_kubernetes_cluster, upcloud_kubernetes_node_group: document the default behavior of `storage_encryption`.
 
 ### Fixed
 
 - upcloud_kubernetes_node_group: preserve configured `storage_encryption = "none"` if API omits the field.
 - upcloud_kubernetes_node_group: store `storage_encryption` as null instead of an empty string if state contains an empty string set by older provider version.
+- upcloud_kubernetes_cluster: allow setting `storage_encryption = "none"`, which was documented as a valid value but rejected by validation.
 
 ## [5.53.0] - 2026-12-30
 

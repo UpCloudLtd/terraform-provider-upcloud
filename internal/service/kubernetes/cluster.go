@@ -180,7 +180,10 @@ func (r *kubernetesClusterResource) Schema(_ context.Context, _ resource.SchemaR
 					stringplanmodifier.RequiresReplace(),
 				},
 				Validators: []validator.String{
-					stringvalidator.OneOf(string(upcloud.StorageEncryptionDataAtRest)),
+					stringvalidator.OneOf(
+						string(upcloud.StorageEncryptionDataAtRest),
+						string(upcloud.StorageEncryptionNone),
+					),
 				},
 			},
 			"version": schema.StringAttribute{
@@ -237,10 +240,11 @@ func setClusterValues(ctx context.Context, data *kubernetesClusterModel, cluster
 	data.PrivateNodeGroups = types.BoolValue(cluster.PrivateNodeGroups)
 	data.State = types.StringValue(string(cluster.State))
 
-	if cluster.StorageEncryption == "" {
-		data.StorageEncryption = types.StringNull()
-	} else {
+	if cluster.StorageEncryption != "" {
 		data.StorageEncryption = types.StringValue(string(cluster.StorageEncryption))
+	} else if data.StorageEncryption.ValueString() != string(upcloud.StorageEncryptionNone) {
+		// API may omit the field for unencrypted clusters, so only an explicitly configured `none` is kept.
+		data.StorageEncryption = types.StringNull()
 	}
 
 	if data.FetchKubeconfig.IsNull() {
