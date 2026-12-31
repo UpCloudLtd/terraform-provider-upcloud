@@ -4,7 +4,7 @@ variable "basename" {
 }
 
 variable "network_cidr" {
-  default = "172.23.45.0/24"
+  default = "172.23.47.0/24"
   type    = string
 }
 

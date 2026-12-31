@@ -9,6 +9,17 @@ See updating [Changelog example here](https://keepachangelog.com/en/1.0.0/)
 
 - `upcloud_kubernetes_cluster` data source and ephemeral resource: use the `upcloud_kubernetes_kubeconfig` data source or ephemeral resource instead. Set the cluster UUID to the `cluster` attribute instead of `id`. The new types do not have a `name` attribute. The `upcloud_kubernetes_cluster` resource is not deprecated.
 
+### Fixed
+
+- upcloud_kubernetes_node_group: preserve configured `storage_encryption = "none"` if API omits the field.
+- upcloud_kubernetes_node_group: store `storage_encryption` as null instead of an empty string if state contains an empty string set by older provider version.
+
+## [5.53.0] - 2026-12-30
+
+### Added
+
+- `upcloud_ip_address_ptr_record`: new resource for managing the reverse DNS (PTR) record of a public IP address. The default PTR record is restored when the resource is destroyed.
+
 ## [5.52.0] - 2026-12-29
 
 ### Added
@@ -1417,7 +1428,8 @@ Updated upcloud-go-api, added build/CI scripts, and repackaged 0.1.0 as 1.0.0.
 - resource_upcloud_firewall_rule removed and replaced by resource_upcloud_firewall_rules
 - resource_upcloud_zone removed and replaced by zone and zones datasources
 
-[Unreleased]: https://github.com/UpCloudLtd/terraform-provider-upcloud/compare/v5.52.0...HEAD
+[Unreleased]: https://github.com/UpCloudLtd/terraform-provider-upcloud/compare/v5.53.0...HEAD
+[5.53.0]: https://github.com/UpCloudLtd/terraform-provider-upcloud/compare/v5.52.0...v5.53.0
 [5.52.0]: https://github.com/UpCloudLtd/terraform-provider-upcloud/compare/v5.51.1...v5.52.0
 [5.51.1]: https://github.com/UpCloudLtd/terraform-provider-upcloud/compare/v5.51.0...v5.51.1
 [5.51.0]: https://github.com/UpCloudLtd/terraform-provider-upcloud/compare/v5.50.1...v5.51.0

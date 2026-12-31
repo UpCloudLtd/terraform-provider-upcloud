@@ -206,6 +206,7 @@ func (p *upcloudProvider) Resources(_ context.Context) []func() resource.Resourc
 		firewallruleset.NewServerPrivateFirewallRulesetResource,
 		gateway.NewGatewayResource,
 		ip.NewFloatingIPAddressResource,
+		ip.NewIPAddressPTRRecordResource,
 		kubernetes.NewKubernetesClusterResource,
 		kubernetes.NewKubernetesClusterAuthenticationResource,
 		kubernetes.NewKubernetesNodeGroupResource,
