@@ -15,6 +15,9 @@ PROVIDER_PATH=~/.terraform.d/plugins/$(PROVIDER_HOSTNAME)/$(PROVIDER_NAMESPACE)/
 
 TOOLS_DIR:=$(CURDIR)/.ci/bin
 
+# Keep below timeout-minutes in .github/workflows/acctest.yml, so that a hanging test fails with a stack trace instead of CI cancelling the job.
+TESTACC_GROUP_TIMEOUT?=70m
+
 default: build
 
 build: fmtcheck
@@ -37,71 +40,71 @@ testacc: fmtcheck
 
 testacc-provider: fmtcheck
 	@echo "Running acceptance tests in ./upcloud only..."
-	TF_ACC=1 go test ./upcloud $(TESTARGS) -v -parallel=14 -timeout=240m
+	TF_ACC=1 go test ./upcloud $(TESTARGS) -v -parallel=14 -timeout=$(TESTACC_GROUP_TIMEOUT)
 
 testacc-kubernetes:
 	@echo "Running acceptance tests in ./upcloud/kubernetes only..."
-	TF_ACC=1 go test ./upcloud/kubernetes $(TESTARGS) -v -parallel=4 -count=1 -timeout=150m
+	TF_ACC=1 go test ./upcloud/kubernetes $(TESTARGS) -v -parallel=4 -count=1 -timeout=$(TESTACC_GROUP_TIMEOUT)
 
 testacc-database:
 	@echo "Running acceptance tests in ./upcloud/database only..."
-	TF_ACC=1 go test ./upcloud/database $(TESTARGS) -v -parallel=4 -count=1 -timeout=150m
+	TF_ACC=1 go test ./upcloud/database $(TESTARGS) -v -parallel=4 -count=1 -timeout=$(TESTACC_GROUP_TIMEOUT)
 
 testacc-managedobjectstorage:
 	@echo "Running acceptance tests in ./upcloud/managedobjectstorage only..."
-	TF_ACC=1 go test ./upcloud/managedobjectstorage $(TESTARGS) -v -parallel=4 -count=1 -timeout=150m
+	TF_ACC=1 go test ./upcloud/managedobjectstorage $(TESTARGS) -v -parallel=4 -count=1 -timeout=$(TESTACC_GROUP_TIMEOUT)
 	
 testacc-server:
 	@echo "Running acceptance tests in ./upcloud/server only..."
-	TF_ACC=1 go test ./upcloud/server $(TESTARGS) -v -parallel=16 -count=1 -timeout=150m
+	TF_ACC=1 go test ./upcloud/server $(TESTARGS) -v -parallel=16 -count=1 -timeout=$(TESTACC_GROUP_TIMEOUT)
 
 testacc-network:
 	@echo "Running acceptance tests in ./upcloud/network only..."
-	TF_ACC=1 go test ./upcloud/network $(TESTARGS) -v -parallel=4 -count=1 -timeout=150m
+	TF_ACC=1 go test ./upcloud/network $(TESTARGS) -v -parallel=4 -count=1 -timeout=$(TESTACC_GROUP_TIMEOUT)
 
 testacc-cloud:
 	@echo "Running acceptance tests in ./upcloud/cloud only..."
-	TF_ACC=1 go test ./upcloud/cloud $(TESTARGS) -v -parallel=4 -count=1 -timeout=150m
+	TF_ACC=1 go test ./upcloud/cloud $(TESTARGS) -v -parallel=4 -count=1 -timeout=$(TESTACC_GROUP_TIMEOUT)
 
 testacc-filestorage:
 	@echo "Running acceptance tests in ./upcloud/filestorage only..."
-	TF_ACC=1 go test ./upcloud/filestorage $(TESTARGS) -v -parallel=4 -count=1 -timeout=150m
+	TF_ACC=1 go test ./upcloud/filestorage $(TESTARGS) -v -parallel=4 -count=1 -timeout=$(TESTACC_GROUP_TIMEOUT)
 
 testacc-ip:
 	@echo "Running acceptance tests in ./upcloud/ip only..."
-	TF_ACC=1 go test ./upcloud/ip $(TESTARGS) -v -parallel=4 -count=1 -timeout=150m
+	TF_ACC=1 go test ./upcloud/ip $(TESTARGS) -v -parallel=4 -count=1 -timeout=$(TESTACC_GROUP_TIMEOUT)
 
 testacc-storage:
 	@echo "Running acceptance tests in ./upcloud/storage only..."
-	TF_ACC=1 go test ./upcloud/storage $(TESTARGS) -v -parallel=4 -count=1 -timeout=150m
+	TF_ACC=1 go test ./upcloud/storage $(TESTARGS) -v -parallel=4 -count=1 -timeout=$(TESTACC_GROUP_TIMEOUT)
 
 testacc-firewall:
 	@echo "Running acceptance tests in ./upcloud/firewall only..."
-	TF_ACC=1 go test ./upcloud/firewall $(TESTARGS) -v -parallel=4 -count=1 -timeout=150m
+	TF_ACC=1 go test ./upcloud/firewall $(TESTARGS) -v -parallel=4 -count=1 -timeout=$(TESTACC_GROUP_TIMEOUT)
 
 testacc-gateway:
 	@echo "Running acceptance tests in ./upcloud/gateway only..."
-	TF_ACC=1 go test ./upcloud/gateway $(TESTARGS) -v -parallel=4 -count=1 -timeout=150m
+	TF_ACC=1 go test ./upcloud/gateway $(TESTARGS) -v -parallel=4 -count=1 -timeout=$(TESTACC_GROUP_TIMEOUT)
 
 testacc-loadbalancer:
 	@echo "Running acceptance tests in ./upcloud/loadbalancer only..."
-	TF_ACC=1 go test ./upcloud/loadbalancer $(TESTARGS) -v -parallel=4 -count=1 -timeout=150m
+	TF_ACC=1 go test ./upcloud/loadbalancer $(TESTARGS) -v -parallel=4 -count=1 -timeout=$(TESTACC_GROUP_TIMEOUT)
 
 testacc-networkpeering:
 	@echo "Running acceptance tests in ./upcloud/networkpeering only..."
-	TF_ACC=1 go test ./upcloud/networkpeering $(TESTARGS) -v -parallel=4 -count=1 -timeout=150m
+	TF_ACC=1 go test ./upcloud/networkpeering $(TESTARGS) -v -parallel=4 -count=1 -timeout=$(TESTACC_GROUP_TIMEOUT)
 
 testacc-router:
 	@echo "Running acceptance tests in ./upcloud/router only..."
-	TF_ACC=1 go test ./upcloud/router $(TESTARGS) -v -parallel=4 -count=1 -timeout=150m
+	TF_ACC=1 go test ./upcloud/router $(TESTARGS) -v -parallel=4 -count=1 -timeout=$(TESTACC_GROUP_TIMEOUT)
 
 testacc-servergroup:
 	@echo "Running acceptance tests in ./upcloud/servergroup only..."
-	TF_ACC=1 go test ./upcloud/servergroup $(TESTARGS) -v -parallel=4 -count=1 -timeout=150m
+	TF_ACC=1 go test ./upcloud/servergroup $(TESTARGS) -v -parallel=4 -count=1 -timeout=$(TESTACC_GROUP_TIMEOUT)
 
 testacc-tag:
 	@echo "Running acceptance tests in ./upcloud/tag only..."
-	TF_ACC=1 go test ./upcloud/tag $(TESTARGS) -v -parallel=4 -count=1 -timeout=150m
+	TF_ACC=1 go test ./upcloud/tag $(TESTARGS) -v -parallel=4 -count=1 -timeout=$(TESTACC_GROUP_TIMEOUT)
 
 vet:
 	@echo "go vet ."
