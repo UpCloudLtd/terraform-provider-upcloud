@@ -5,6 +5,10 @@ See updating [Changelog example here](https://keepachangelog.com/en/1.0.0/)
 
 ## [Unreleased]
 
+### Deprecated
+
+- `upcloud_kubernetes_cluster` data source and ephemeral resource: use the `upcloud_kubernetes_kubeconfig` data source or ephemeral resource instead. Set the cluster UUID to the `cluster` attribute instead of `id`. The new types do not have a `name` attribute. The `upcloud_kubernetes_cluster` resource is not deprecated.
+
 ### Fixed
 
 - upcloud_kubernetes_node_group: preserve configured `storage_encryption = "none"` if API omits the field.

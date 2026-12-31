@@ -95,7 +95,7 @@ resource "upcloud_kubernetes_cluster" "example2" {
 
 ### Optional Attributes
 
-- `fetch_kubeconfig` (Boolean) Fetch the cluster kubeconfig and connection details into the `kubeconfig` attribute. Note that this stores the cluster credentials in the Terraform state. Consider using the `upcloud_kubernetes_cluster` ephemeral resource instead to keep the credentials out of the state. Defaults to `false`.
+- `fetch_kubeconfig` (Boolean) Fetch the cluster kubeconfig and connection details into the `kubeconfig` attribute. Note that this stores the cluster credentials in the Terraform state. Consider using the `upcloud_kubernetes_kubeconfig` ephemeral resource instead to keep the credentials out of the state. Defaults to `false`.
 - `labels` (Map of String) User defined key-value pairs to classify the cluster.
 - `plan` (String) The pricing plan used for the cluster. You can list available plans with `upctl kubernetes plans`.
 - `private_node_groups` (Boolean) Enable private node groups. Private node groups requires a network that is routed through NAT gateway.

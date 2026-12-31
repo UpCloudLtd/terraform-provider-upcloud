@@ -3,10 +3,13 @@
 page_title: "upcloud_kubernetes_cluster Data Source - terraform-provider-upcloud"
 subcategory: Kubernetes
 description: |-
+  ~> The upcloud_kubernetes_cluster data source is deprecated. Use the upcloud_kubernetes_kubeconfig data source instead and set the cluster UUID to its cluster attribute.
   Managed Kubernetes cluster details. Please refer to Terraform documentation on sensitive data https://www.terraform.io/language/state/sensitive-data to keep the credential data as safe as possible.
 ---
 
 # upcloud_kubernetes_cluster (Data Source)
+
+~> The `upcloud_kubernetes_cluster` data source is deprecated. Use the `upcloud_kubernetes_kubeconfig` data source instead and set the cluster UUID to its `cluster` attribute.
 
 Managed Kubernetes cluster details. Please refer to [Terraform documentation on sensitive data](https://www.terraform.io/language/state/sensitive-data) to keep the credential data as safe as possible.
 
