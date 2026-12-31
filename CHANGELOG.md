@@ -5,6 +5,11 @@ See updating [Changelog example here](https://keepachangelog.com/en/1.0.0/)
 
 ## [Unreleased]
 
+### Fixed
+
+- upcloud_kubernetes_node_group: preserve configured `storage_encryption = "none"` if API omits the field.
+- upcloud_kubernetes_node_group: store `storage_encryption` as null instead of an empty string if state contains an empty string set by older provider version.
+
 ## [5.53.0] - 2026-12-30
 
 ### Added

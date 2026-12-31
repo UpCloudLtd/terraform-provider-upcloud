@@ -356,10 +356,22 @@ func TestAccUpcloudKubernetes_authentication(t *testing.T) {
 	})
 }
 
+func expectNoop(addresses ...string) []plancheck.PlanCheck {
+	checks := make([]plancheck.PlanCheck, 0, len(addresses))
+	for _, address := range addresses {
+		checks = append(checks, plancheck.ExpectResourceAction(address, plancheck.ResourceActionNoop))
+	}
+	return checks
+}
+
 func TestAccUpcloudKubernetes_storageEncryption(t *testing.T) {
 	testDataS1 := utils.ReadTestDataFile(t, "testdata/kubernetes_storage_encryption_s1.tf")
 	testDataS2 := utils.ReadTestDataFile(t, "testdata/kubernetes_storage_encryption_s2.tf")
-	nodeGroup := "upcloud_kubernetes_node_group.main"
+	clusterDataAtRest := "upcloud_kubernetes_cluster.data-at-rest"
+	clusterNone := "upcloud_kubernetes_cluster.none"
+	nodeGroupDataAtRest := "upcloud_kubernetes_node_group.data-at-rest"
+	nodeGroupNone := "upcloud_kubernetes_node_group.none"
+	nodeGroupUnset := "upcloud_kubernetes_node_group.unset"
 
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { upcloud.TestAccPreCheck(t) },
@@ -368,28 +380,125 @@ func TestAccUpcloudKubernetes_storageEncryption(t *testing.T) {
 			{
 				Config: testDataS1,
 				Check: resource.ComposeTestCheckFunc(
-					resource.TestCheckResourceAttr(nodeGroup, "storage_encryption", "data-at-rest"),
+					resource.TestCheckResourceAttr(nodeGroupDataAtRest, "storage_encryption", "data-at-rest"),
+					resource.TestCheckResourceAttr(nodeGroupNone, "storage_encryption", "none"),
+					resource.TestCheckNoResourceAttr(nodeGroupUnset, "storage_encryption"),
+				),
+			},
+			{
+				Config:             testDataS1,
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(nodeGroupDataAtRest, "storage_encryption", "data-at-rest"),
+					resource.TestCheckResourceAttr(nodeGroupNone, "storage_encryption", "none"),
 				),
 			},
 			{
 				Config:            testDataS1,
-				ResourceName:      nodeGroup,
+				ResourceName:      nodeGroupDataAtRest,
 				ImportState:       true,
 				ImportStateVerify: true,
+			},
+			{
+				Config:            testDataS1,
+				ResourceName:      nodeGroupNone,
+				ImportState:       true,
+				ImportStateVerify: true,
+				// API omits node-group storage_encryption when it matches the cluster default/no explicit
+				// value is persisted, so import cannot distinguish explicit "none" from an unset value.
+				ImportStateVerifyIgnore: []string{"storage_encryption"},
+			},
+			{
+				Config: testDataS2,
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: expectNoop(clusterDataAtRest, clusterNone, nodeGroupDataAtRest, nodeGroupNone, nodeGroupUnset),
+				},
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(nodeGroupDataAtRest, "storage_encryption", "data-at-rest"),
+					resource.TestCheckResourceAttr(nodeGroupNone, "storage_encryption", "none"),
+					resource.TestCheckNoResourceAttr(nodeGroupUnset, "storage_encryption"),
+				),
 			},
 			{
 				Config:             testDataS2,
 				PlanOnly:           true,
 				ExpectNonEmptyPlan: false,
 				Check: resource.ComposeTestCheckFunc(
-					resource.TestCheckResourceAttr(nodeGroup, "storage_encryption", "data-at-rest"),
+					resource.TestCheckResourceAttr(nodeGroupDataAtRest, "storage_encryption", "data-at-rest"),
+					resource.TestCheckResourceAttr(nodeGroupNone, "storage_encryption", "none"),
 				),
 			},
 			{
 				Config:            testDataS2,
-				ResourceName:      nodeGroup,
+				ResourceName:      nodeGroupDataAtRest,
 				ImportState:       true,
 				ImportStateVerify: true,
+			},
+			{
+				Config:            testDataS2,
+				ResourceName:      nodeGroupUnset,
+				ImportState:       true,
+				ImportStateVerify: true,
+			},
+		},
+	})
+}
+
+func TestAccUpcloudKubernetes_storageEncryption_UpgradeFromV5_41_0(t *testing.T) {
+	testData := utils.ReadTestDataFile(t, "testdata/kubernetes_storage_encryption_s2.tf")
+	clusterDataAtRest := "upcloud_kubernetes_cluster.data-at-rest"
+	clusterNone := "upcloud_kubernetes_cluster.none"
+	nodeGroupDataAtRest := "upcloud_kubernetes_node_group.data-at-rest"
+	nodeGroupNone := "upcloud_kubernetes_node_group.none"
+	nodeGroupUnset := "upcloud_kubernetes_node_group.unset"
+	// Use unique names and networks to not conflict with other tests running in parallel.
+	variables := map[string]config.Variable{
+		"basename":                  config.StringVariable("tf-acc-test-k8s-storage-encryption-upgrade-"),
+		"network_cidr_data_at_rest": config.StringVariable("172.23.52.0/24"),
+		"network_cidr_none":         config.StringVariable("172.23.62.0/24"),
+	}
+
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck: func() { upcloud.TestAccPreCheck(t) },
+		Steps: []resource.TestStep{
+			{
+				ExternalProviders: map[string]resource.ExternalProvider{
+					"upcloud": {
+						Source:            "upcloudltd/upcloud",
+						VersionConstraint: "= 5.41.0",
+					},
+				},
+				Config:          testData,
+				ConfigVariables: variables,
+			},
+			{
+				ProtoV6ProviderFactories: upcloud.TestAccProviderFactories,
+				Config:                   testData,
+				ConfigVariables:          variables,
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: expectNoop(clusterDataAtRest, clusterNone, nodeGroupDataAtRest, nodeGroupNone, nodeGroupUnset),
+				},
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(nodeGroupDataAtRest, "storage_encryption", "data-at-rest"),
+					resource.TestCheckNoResourceAttr(nodeGroupNone, "storage_encryption"),
+				),
+			},
+			{
+				ProtoV6ProviderFactories: upcloud.TestAccProviderFactories,
+				Config:                   testData,
+				ConfigVariables:          variables,
+				ResourceName:             nodeGroupDataAtRest,
+				ImportState:              true,
+				ImportStateVerify:        true,
+			},
+			{
+				ProtoV6ProviderFactories: upcloud.TestAccProviderFactories,
+				Config:                   testData,
+				ConfigVariables:          variables,
+				ResourceName:             nodeGroupNone,
+				ImportState:              true,
+				ImportStateVerify:        true,
 			},
 		},
 	})

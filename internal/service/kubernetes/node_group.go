@@ -860,7 +860,7 @@ func setNodeGroupValues(ctx context.Context, data *kubernetesNodeGroupModel, ng 
 		respDiagnostics.Append(diags...)
 	}
 
-	data.StorageEncryption = types.StringValue(string(utils.ValueOrEmpty(ng.StorageEncryption)))
+	data.StorageEncryption = setNodeGroupStorageEncryption(data.StorageEncryption, ng.StorageEncryption)
 
 	if isImport || !data.Taint.IsNull() {
 		taints := make([]taintModel, 0)
@@ -879,6 +879,19 @@ func setNodeGroupValues(ctx context.Context, data *kubernetesNodeGroupModel, ng 
 	data.UtilityNetworkAccess = types.BoolValue(utils.ValueOrEmpty(ng.UtilityNetworkAccess))
 
 	return respDiagnostics
+}
+
+func setNodeGroupStorageEncryption(current types.String, apiValue *v9.KubernetesStorageEncryption) types.String {
+	if value := utils.ValueOrEmpty(apiValue); value != "" {
+		return types.StringValue(string(value))
+	}
+
+	// Replace empty string and unknown values with null. Validation does not allow empty strings for storage encryption, so empty strings value should be coming from state instead of the config.
+	if current.ValueString() == "" {
+		return types.StringNull()
+	}
+
+	return current
 }
 
 func buildCustomPlan(ctx context.Context, dataCustomPlans types.List) (*v9.KubernetesNodeGroupCustomPlan, diag.Diagnostics) {

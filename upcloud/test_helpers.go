@@ -7,6 +7,7 @@ import (
 	"crypto/x509"
 	"encoding/pem"
 	"fmt"
+	"math/rand/v2"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -44,6 +45,11 @@ func TestAccPreCheck(t *testing.T) {
 	err := TestAccProvider.Configure(context.Background(), terraform.NewResourceConfigRaw(nil))
 	if err != nil {
 		t.Fatal(err)
+	}
+
+	// Spread out the start of parallel tests in CI to avoid creating all resources at the same moment.
+	if _, ok := os.LookupEnv("CI"); ok {
+		time.Sleep(rand.N(45 * time.Second))
 	}
 }
 
