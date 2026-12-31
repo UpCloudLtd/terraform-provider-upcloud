@@ -107,7 +107,7 @@ resource "upcloud_kubernetes_node_group" "group_cloud_native" {
 - `name` (String) The name of the node group. Needs to be unique within a cluster. Either `name` or `name_prefix` must be specified.
 - `name_prefix` (String) Like name, but appends a random string to the end to create a unique name beginning with the specified prefix. This enables using `create_before_destroy` lifecycle setting. Conflicts with `name`.
 - `ssh_keys` (Set of String) You can optionally select SSH keys to be added as authorized keys to the nodes in this node group. This allows you to connect to the nodes via SSH once they are running.
-- `storage_encryption` (String) The storage encryption strategy to use for the nodes in this group. If not set, the cluster's storage encryption strategy will be used, if applicable. Valid values are `data-at-rest` and `none`.
+- `storage_encryption` (String) The storage encryption strategy to use for the nodes in this group. If not set, the cluster's storage encryption strategy is used. If the cluster's storage encryption strategy is not set either, the storage is not encrypted. Valid values are `data-at-rest` and `none`.
 - `utility_network_access` (Boolean) If set to false, nodes in this group will not have access to utility network.
 
 ### Blocks
