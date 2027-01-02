@@ -430,30 +430,31 @@ func (r *loadBalancerResource) Create(ctx context.Context, req resource.CreateRe
 
 	data.ID = types.StringValue(loadBalancer.UUID)
 
-	loadBalancer, diags := waitForRunningState(ctx, r.client, data, "creation")
-	resp.Diagnostics.Append(diags...)
-	if resp.Diagnostics.HasError() {
-		return
+	if data.ConfiguredStatus.ValueString() == string(upcloud.LoadBalancerConfiguredStatusStarted) {
+		var diags diag.Diagnostics
+		loadBalancer, diags = waitForRunningState(ctx, r.client, data.ID.ValueString(), "creation")
+		resp.Diagnostics.Append(diags...)
+		if resp.Diagnostics.HasError() {
+			return
+		}
 	}
 
 	resp.Diagnostics.Append(setLoadBalancerValues(ctx, &data, loadBalancer)...)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
 }
 
-func waitForRunningState(ctx context.Context, client *service.Service, data loadBalancerModel, action string) (lb *upcloud.LoadBalancer, diags diag.Diagnostics) {
-	if data.ConfiguredStatus.ValueString() == string(upcloud.LoadBalancerConfiguredStatusStarted) {
-		var err error
-		lb, err = client.WaitForLoadBalancerOperationalState(ctx, &request.WaitForLoadBalancerOperationalStateRequest{
-			UUID:         data.ID.ValueString(),
-			DesiredState: upcloud.LoadBalancerOperationalStateRunning,
-		})
-		if err != nil {
-			diags.AddError(
-				"Loadbalancer did not reach running state after "+action,
-				utils.ErrorDiagnosticDetail(err),
-			)
-			return nil, diags
-		}
+func waitForRunningState(ctx context.Context, client *service.Service, uuid, action string) (*upcloud.LoadBalancer, diag.Diagnostics) {
+	var diags diag.Diagnostics
+	lb, err := client.WaitForLoadBalancerOperationalState(ctx, &request.WaitForLoadBalancerOperationalStateRequest{
+		UUID:         uuid,
+		DesiredState: upcloud.LoadBalancerOperationalStateRunning,
+	})
+	if err != nil {
+		diags.AddError(
+			"Loadbalancer did not reach running state after "+action,
+			utils.ErrorDiagnosticDetail(err),
+		)
+		return nil, diags
 	}
 	return lb, diags
 }
@@ -676,8 +677,8 @@ func (r *loadBalancerResource) Update(ctx context.Context, req resource.UpdateRe
 		}
 	}
 
-	if didRemoveIPAddresses {
-		_, diags := waitForRunningState(ctx, r.client, data, "removing IP addresses")
+	if didRemoveIPAddresses && data.ConfiguredStatus.ValueString() == string(upcloud.LoadBalancerConfiguredStatusStarted) {
+		_, diags := waitForRunningState(ctx, r.client, data.ID.ValueString(), "removing IP addresses")
 		resp.Diagnostics.Append(diags...)
 		if resp.Diagnostics.HasError() {
 			return
@@ -768,10 +769,13 @@ func (r *loadBalancerResource) Update(ctx context.Context, req resource.UpdateRe
 
 	data.ID = types.StringValue(loadBalancer.UUID)
 
-	loadBalancer, diags := waitForRunningState(ctx, r.client, data, "update")
-	resp.Diagnostics.Append(diags...)
-	if resp.Diagnostics.HasError() {
-		return
+	if data.ConfiguredStatus.ValueString() == string(upcloud.LoadBalancerConfiguredStatusStarted) {
+		var diags diag.Diagnostics
+		loadBalancer, diags = waitForRunningState(ctx, r.client, data.ID.ValueString(), "update")
+		resp.Diagnostics.Append(diags...)
+		if resp.Diagnostics.HasError() {
+			return
+		}
 	}
 
 	resp.Diagnostics.Append(setLoadBalancerValues(ctx, &data, loadBalancer)...)
